@@ -19,6 +19,12 @@ import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
+import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
+import org.maplibre.android.style.expressions.Expression.interpolate
+import org.maplibre.android.style.expressions.Expression.linear
+import org.maplibre.android.style.expressions.Expression.stop
+import org.maplibre.android.style.expressions.Expression.zoom
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -63,8 +69,27 @@ private const val GUESS_SOURCE = "guess"
 private const val OUTLINE = "#F2F0EA"
 private const val FILL = "#F2F0EA"
 
+private const val MASTERED_SOURCE = "mastered"
+private const val MASTERED_POINTS = "mastered-points"
+private const val MASTERED_COLOR = "#A9B8A6"
+
 private fun Style.ensureLayers() {
     if (getSource(CITY_SOURCE) != null) return
+    // Villes maîtrisées : sous les calques de réponse. Point discret, contour fin à partir du zoom 9.
+    addSource(GeoJsonSource(MASTERED_SOURCE))
+    addSource(GeoJsonSource(MASTERED_POINTS))
+    addLayer(
+        LineLayer("mastered-line", MASTERED_SOURCE).withProperties(
+            lineColor(MASTERED_COLOR), lineWidth(1f), lineOpacity(0.55f),
+        ).apply { minZoom = 9f }
+    )
+    addLayer(
+        CircleLayer("mastered-dot", MASTERED_POINTS).withProperties(
+            circleColor(MASTERED_COLOR),
+            circleRadius(interpolate(linear(), zoom(), stop(4, 2.2f), stop(8, 3.2f), stop(12, 4f))),
+            circleStrokeColor("#0F1012"), circleStrokeWidth(0.8f), circleOpacity(0.9f),
+        ).apply { maxZoom = 12f }
+    )
     addSource(GeoJsonSource(CITY_SOURCE))
     addSource(GeoJsonSource(GUESS_SOURCE))
     addLayer(FillLayer("city-fill", CITY_SOURCE).withProperties(fillColor(FILL), fillOpacity(0.14f)))
@@ -76,13 +101,25 @@ private fun Style.ensureLayers() {
     )
 }
 
+private fun ring(r: DoubleArray): List<Point> {
+    val pts = (0 until r.size / 2).map { Point.fromLngLat(r[2 * it], r[2 * it + 1]) }
+    return pts + pts.first()
+}
+
+/** Marque les villes maîtrisées (liste vide pour tout effacer). Aucun texte n'est ajouté. */
+fun Style.showMastered(cities: List<City>) {
+    ensureLayers()
+    getSourceAs<GeoJsonSource>(MASTERED_SOURCE)?.setGeoJson(
+        FeatureCollection.fromFeatures(cities.flatMap { c -> c.polygons.map { p -> Feature.fromGeometry(Polygon.fromLngLats(p.map(::ring))) } })
+    )
+    getSourceAs<GeoJsonSource>(MASTERED_POINTS)?.setGeoJson(
+        FeatureCollection.fromFeatures(cities.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })
+    )
+}
+
 /** Montre (ou efface, si [city] est null) le contour de la commune et le point visé. */
 fun Style.showAnswer(city: City?, guess: LatLng?) {
     ensureLayers()
-    fun ring(r: DoubleArray): List<Point> {
-        val pts = (0 until r.size / 2).map { Point.fromLngLat(r[2 * it], r[2 * it + 1]) }
-        return pts + pts.first()
-    }
     val features = city?.polygons?.map { p -> Feature.fromGeometry(Polygon.fromLngLats(p.map(::ring))) }.orEmpty()
     getSourceAs<GeoJsonSource>(CITY_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(features))
     getSourceAs<GeoJsonSource>(GUESS_SOURCE)?.setGeoJson(

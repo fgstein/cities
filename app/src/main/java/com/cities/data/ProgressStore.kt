@@ -18,6 +18,8 @@ data class SaveData(
     val days: Map<Long, DayCount> = emptyMap(),
     /** Ville affichée et pas encore répondue, pour la retrouver au prochain lancement. */
     val currentCode: String? = null,
+    /** Option : marquer les villes maîtrisées sur la carte. */
+    val showMastered: Boolean = true,
 ) {
     companion object {
         const val CHARTRES = "28085"

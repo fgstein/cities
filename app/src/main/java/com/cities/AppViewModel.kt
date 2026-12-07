@@ -102,10 +102,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         persist(_state.value.save)
     }
 
+    fun setShowMastered(show: Boolean) {
+        _state.update { it.copy(save = it.save.copy(showMastered = show)) }
+        persist(_state.value.save)
+    }
+
     fun resetProgress() {
         val s = _state.value
         val today = LocalDate.now().toEpochDay()
-        val fresh = SaveData(goalCode = SaveData.CHARTRES)
+        val fresh = SaveData(goalCode = SaveData.CHARTRES, showMastered = s.save.showMastered)
         val current = pickNext(s.cities, fresh, today, null)
         val save = fresh.copy(currentCode = current?.code)
         _state.value = s.copy(save = save, current = current, answer = null, today = today)

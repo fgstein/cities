@@ -80,7 +80,7 @@ private fun App(vm: AppViewModel) {
     AppContent(
         state, tab, onTab = { tab = it },
         onSubmit = vm::submit, onGiveUp = vm::giveUp, onNext = vm::next,
-        onGoal = vm::setGoal, onReset = vm::resetProgress,
+        onGoal = vm::setGoal, onReset = vm::resetProgress, onShowMastered = vm::setShowMastered,
     )
 }
 
@@ -94,6 +94,7 @@ fun AppContent(
     onNext: () -> Unit,
     onGoal: (String) -> Unit,
     onReset: () -> Unit,
+    onShowMastered: (Boolean) -> Unit = {},
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(Palette.Background)) {
@@ -102,7 +103,7 @@ fun AppContent(
             PlayScreen(state, onSubmit, onGiveUp, onNext, mapOverride)
             if (tab == Tab.STATS) {
                 BackHandler { onTab(Tab.PLAY) }
-                StatsScreen(state, onGoal = onGoal, onReset = onReset)
+                StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered)
             }
         }
         HorizontalDivider(color = Palette.Line, thickness = 0.5.dp)

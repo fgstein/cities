@@ -13,6 +13,10 @@ Application Android pour apprendre où se trouvent les villes de France.
   Le contour de la commune s'affiche ensuite, avec la distance si c'est raté.
 - Bouton « ? » : je ne sais pas (compte comme une erreur et montre la ville).
 - Bouton de recentrage sur la France.
+- Option (onglet Stats, activée par défaut) : les villes maîtrisées sont marquées sur la carte par un point
+  discret et, à partir du zoom 9, leur contour en trait fin. Aucun nom n'est affiché, et la ville demandée
+  n'est jamais marquée.
+- Le zoom (pincement, double tap) se fait sur le réticule.
 
 Les villes sont proposées par ordre de population municipale (INSEE), de Paris jusqu'aux communes de
 10 000 habitants (≈ 990 villes de métropole, Corse comprise).

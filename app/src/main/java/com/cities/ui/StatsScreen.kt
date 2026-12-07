@@ -28,6 +28,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,7 +60,12 @@ private enum class Filter(val label: String) {
 }
 
 @Composable
-fun StatsScreen(state: UiState, onGoal: (String) -> Unit, onReset: () -> Unit) {
+fun StatsScreen(
+    state: UiState,
+    onGoal: (String) -> Unit,
+    onReset: () -> Unit,
+    onShowMastered: (Boolean) -> Unit = {},
+) {
     val progress = state.save.progress
     val statuses = remember(progress, state.cities) { state.cities.associate { it.code to Scheduler.status(progress[it.code]) } }
     val counts = statuses.values.groupingBy { it }.eachCount()
@@ -94,6 +101,8 @@ fun StatsScreen(state: UiState, onGoal: (String) -> Unit, onReset: () -> Unit) {
             TodayCard(state)
             Spacer(Modifier.height(10.dp))
             GoalCard(state, statuses, onChange = { pickGoal = true })
+            Spacer(Modifier.height(10.dp))
+            OptionsCard(state.save.showMastered, onShowMastered)
             Spacer(Modifier.height(22.dp))
             FilterRow(filter, counts) { filter = it }
             Spacer(Modifier.height(6.dp))
@@ -236,6 +245,27 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
                     Text("Changer d'objectif", color = Palette.Accent, fontSize = 13.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OptionsCard(showMastered: Boolean, onShowMastered: (Boolean) -> Unit) {
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Villes maîtrisées sur la carte", color = Palette.Text, fontSize = 15.sp)
+                Text("Repères discrets, sans nom, pour s'orienter", color = Palette.Muted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = showMastered,
+                onCheckedChange = onShowMastered,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Palette.OnAccent, checkedTrackColor = Palette.Accent,
+                    uncheckedThumbColor = Palette.Muted, uncheckedTrackColor = Palette.SurfaceHigh,
+                    uncheckedBorderColor = Palette.Line,
+                ),
+            )
         }
     }
 }

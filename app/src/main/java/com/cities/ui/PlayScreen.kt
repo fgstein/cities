@@ -61,6 +61,9 @@ import com.cities.map.frameAnswer
 import com.cities.map.frameFrance
 import com.cities.map.satelliteStyleJson
 import com.cities.map.showAnswer
+import com.cities.map.showMastered
+import com.cities.learn.Scheduler
+import com.cities.learn.Status
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
 
@@ -122,6 +125,13 @@ fun PlayScreen(
                 h.map.frameFrance(framePadding, animate = true)
             }
         }
+
+        // Villes maîtrisées (option), sauf la ville demandée pour ne pas donner la réponse.
+        val mastered = remember(state.cities, state.save.progress, state.save.showMastered, city?.code) {
+            if (!state.save.showMastered) emptyList()
+            else state.cities.filter { it.code != city?.code && Scheduler.status(state.save.progress[it.code]) == Status.MASTERED }
+        }
+        LaunchedEffect(handle, mastered) { handle?.style?.showMastered(mastered) }
 
         AnimatedVisibility(
             visible = answer == null && city != null,
