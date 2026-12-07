@@ -72,6 +72,8 @@ private const val FILL = "#F2F0EA"
 private const val MASTERED_SOURCE = "mastered"
 private const val MASTERED_POINTS = "mastered-points"
 private const val MASTERED_COLOR = "#A9B8A6"
+/** Points : sable clair, lisible sur la végétation comme sur la mer, sans être vif. */
+private const val MASTERED_DOT = "#E6DCC0"
 
 private fun Style.ensureLayers() {
     if (getSource(CITY_SOURCE) != null) return
@@ -85,9 +87,9 @@ private fun Style.ensureLayers() {
     )
     addLayer(
         CircleLayer("mastered-dot", MASTERED_POINTS).withProperties(
-            circleColor(MASTERED_COLOR),
+            circleColor(MASTERED_DOT),
             circleRadius(interpolate(linear(), zoom(), stop(4, 2.2f), stop(8, 3.2f), stop(12, 4f))),
-            circleStrokeColor("#0F1012"), circleStrokeWidth(0.8f), circleOpacity(0.9f),
+            circleStrokeColor("#0F1012"), circleStrokeWidth(1f), circleOpacity(1f),
         ).apply { maxZoom = 12f }
     )
     addSource(GeoJsonSource(CITY_SOURCE))

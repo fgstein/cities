@@ -17,7 +17,7 @@ window.render = async (scene) => {
     map.addSource('m',{type:'geojson',data:{type:'FeatureCollection',features:scene.mastered.flatMap(c=>c.polys.map(p=>({type:'Feature',geometry:{type:'Polygon',coordinates:p.map(ringM)}})))}});
     map.addSource('mp',{type:'geojson',data:{type:'FeatureCollection',features:scene.mastered.map(c=>({type:'Feature',geometry:{type:'Point',coordinates:[c.lon,c.lat]}}))}});
     map.addLayer({id:'ml',type:'line',source:'m',minzoom:9,paint:{'line-color':'#A9B8A6','line-width':1,'line-opacity':0.55}});
-    map.addLayer({id:'md',type:'circle',source:'mp',maxzoom:12,paint:{'circle-color':'#A9B8A6','circle-radius':['interpolate',['linear'],['zoom'],4,2.2,8,3.2,12,4],'circle-stroke-color':'#0F1012','circle-stroke-width':0.8,'circle-opacity':0.9}});
+    map.addLayer({id:'md',type:'circle',source:'mp',maxzoom:12,paint:{'circle-color':'#E6DCC0','circle-radius':['interpolate',['linear'],['zoom'],4,2.2,8,3.2,12,4],'circle-stroke-color':'#0F1012','circle-stroke-width':1,'circle-opacity':1}});
   }
   if (scene.city) {
     const c = scene.city;
