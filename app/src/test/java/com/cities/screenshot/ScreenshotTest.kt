@@ -1,0 +1,138 @@
+package com.cities.screenshot
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.activity.ComponentActivity
+import org.robolectric.shadows.ShadowDialog
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.cities.Answer
+import com.cities.AppContent
+import com.cities.Tab
+import com.cities.UiState
+import com.cities.data.DayCount
+import com.cities.data.SaveData
+import com.cities.data.loadCities
+import com.cities.learn.CityProgress
+import com.cities.ui.CitiesTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Captures de l'interface rendue par Robolectric (rendu Android natif sur la JVM).
+ * La carte MapLibre (code natif) ne tourne pas ici : un rendu de la carte fait à part
+ * (MapLibre GL JS, même style) peut être posé en fond via -PmapsDir=... (map_france.png, map_answer.png).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+class ScreenshotTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val cities = javaClass.classLoader!!.getResourceAsStream("cities.json").use { loadCities(it) }
+    private val byCode = cities.associateBy { it.code }
+    private val today = 20_000L
+    private val out = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
+    private val mapsDir = System.getProperty("maps.dir")?.let(::File)
+
+    /** Progression fictive : ~150 villes vues, avec un mélange de statuts. */
+    private fun save(): SaveData {
+        val progress = cities.take(150).mapIndexed { i, c ->
+            c.code to when {
+                i % 7 == 3 -> CityProgress(seen = 1, wrong = 1, intervalDays = 1, dueDay = today + 1, lastDay = today, lastCorrect = false)
+                i % 11 == 5 -> CityProgress(seen = 2, correct = 1, wrong = 1, streak = 1, intervalDays = 3, dueDay = today + 2, lastDay = today - 1, lastCorrect = true)
+                else -> CityProgress(seen = 1, correct = 1, streak = 1, intervalDays = 7, dueDay = today + 5, lastDay = today - 2, lastCorrect = true)
+            }
+        }.toMap()
+        return SaveData(progress = progress, days = mapOf(today to DayCount(34, 27)))
+    }
+
+    private fun state(city: String, answer: Answer? = null): UiState {
+        val c = cities.first { it.name == city }
+        return UiState(cities, byCode, save(), c, answer, today)
+    }
+
+    private fun mapBackground(name: String): @androidx.compose.runtime.Composable () -> Unit {
+        val bmp: Bitmap? = mapsDir?.let { File(it, "map_$name.png") }?.takeIf { it.exists() }
+            ?.let { BitmapFactory.decodeFile(it.absolutePath) }
+        return {
+            if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            else Box(Modifier.fillMaxSize().background(Color(0xFF2C3A2E)))
+        }
+    }
+
+    private fun show(state: UiState, tab: Tab, map: String) {
+        rule.setContent {
+            CitiesTheme {
+                AppContent(state, tab, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, mapOverride = mapBackground(map))
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun capture(name: String, dialog: Boolean = false) {
+        rule.waitForIdle()
+        val view: View = if (dialog) {
+            // La boîte de dialogue Compose est une fenêtre à part : on la dessine par-dessus l'écran.
+            val base = drawView(rule.activity.window.decorView)
+            val dlg = ShadowDialog.getLatestDialog().window!!.decorView
+            val top = drawView(dlg)
+            val canvas = Canvas(base)
+            canvas.drawColor(0x99000000.toInt())
+            canvas.drawBitmap(top, ((base.width - top.width) / 2).toFloat(), ((base.height - top.height) / 2).toFloat(), null)
+            File(out, "$name.png").outputStream().use { base.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return
+        } else rule.activity.window.decorView
+        File(out, "$name.png").outputStream().use { drawView(view).compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun drawView(v: View): Bitmap {
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        return bmp
+    }
+
+    @Test fun question() {
+        show(state("Chartres"), Tab.PLAY, "france")
+        capture("1_question")
+    }
+
+    @Test fun answerMissed() {
+        val c = cities.first { it.name == "Chartres" }
+        show(state("Chartres", Answer(48.475, 1.545, false, c.distanceKm(48.475, 1.545))), Tab.PLAY, "answer")
+        capture("2_reponse_manquee")
+    }
+
+    @Test fun answerFound() {
+        show(state("Chartres", Answer(48.447, 1.488, true, 0.0)), Tab.PLAY, "answer")
+        capture("3_reponse_trouvee")
+    }
+
+    @Test fun stats() {
+        show(state("Chartres"), Tab.STATS, "france")
+        capture("4_stats")
+    }
+
+    @Test fun goalPicker() {
+        show(state("Chartres"), Tab.STATS, "france")
+        rule.onNodeWithText("Changer d'objectif").performClick()
+        rule.waitForIdle()
+        capture("5_objectif", dialog = true)
+    }
+}

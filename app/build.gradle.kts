@@ -43,6 +43,19 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // Captures d'écran (Robolectric) : seulement avec ./gradlew testDebugUnitTest -Pscreenshots
+                if (!project.hasProperty("screenshots")) it.exclude("**/screenshot/**")
+                it.systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
+                project.findProperty("mapsDir")?.let { d -> it.systemProperty("maps.dir", d.toString()) }
+                // Dépôt Maven utilisé par Robolectric pour télécharger l'image Android (facultatif).
+                project.findProperty("robolectricRepo")?.let { u -> it.systemProperty("robolectric.dependency.repo.url", u.toString()) }
+            }
+        }
+    }
     sourceSets {
         // La liste des villes générée par tools/build_cities.py est embarquée telle quelle.
         getByName("main").assets.srcDirs("../data")
@@ -63,4 +76,8 @@ dependencies {
     implementation("org.maplibre.gl:android-sdk:11.8.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

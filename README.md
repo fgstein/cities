@@ -53,3 +53,16 @@ Prérequis : JDK 17+ et le SDK Android (plateforme 35), indiqué dans `local.pro
 ./gradlew testDebugUnitTest   # tests unitaires (algorithme, données, géométrie)
 ./gradlew assembleDebug       # APK : app/build/outputs/apk/debug/app-debug.apk
 ```
+
+## Captures d'écran (sans appareil)
+
+![Question](docs/screenshots/1_question.jpg) ![Réponse](docs/screenshots/2_reponse_manquee.jpg) ![Stats](docs/screenshots/4_stats.jpg)
+
+Interface rendue par Robolectric (rendu Android natif sur la JVM) ; la carte, qui utilise du code natif
+MapLibre, est rendue à part avec MapLibre GL JS dans Chromium (même style, mêmes tuiles IGN) puis posée en fond.
+
+```bash
+cd tools/screenshots && npm pack maplibre-gl@4 && tar xzf maplibre-gl-*.tgz && cd -
+node tools/screenshots/render.js "$PWD/tools/screenshots" /tmp/maps      # nécessite playwright + chromium
+./gradlew testDebugUnitTest -Pscreenshots -PmapsDir=/tmp/maps          # écrit docs/screenshots/*.png
+```

@@ -69,19 +69,21 @@ fun PlayScreen(
     onSubmit: (Double, Double) -> Unit,
     onGiveUp: (Double, Double) -> Unit,
     onNext: () -> Unit,
+    /** Pour les tests : remplace la carte MapLibre (code natif, absent hors appareil). */
+    mapOverride: (@Composable () -> Unit)? = null,
 ) {
     var handle by remember { mutableStateOf<MapHandle?>(null) }
     val density = LocalDensity.current
     fun px(dp: Dp) = with(density) { dp.roundToPx() }
     // Marges (gauche, haut, droite, bas) pour cadrer sans passer sous le bandeau ni les boutons.
-    val framePadding = intArrayOf(px(56.dp), px(110.dp), px(56.dp), px(110.dp))
+    val framePadding = intArrayOf(px(8.dp), px(110.dp), px(8.dp), px(110.dp))
     val answerPadding = intArrayOf(px(80.dp), px(200.dp), px(80.dp), px(200.dp))
 
     val city = state.current
     val answer = state.answer
 
     Box(Modifier.fillMaxSize()) {
-        MapLibreView(
+        if (mapOverride != null) mapOverride() else MapLibreView(
             style = remember { Style.Builder().fromJson(satelliteStyleJson()) },
             modifier = Modifier.fillMaxSize(),
         ) { h ->

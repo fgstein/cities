@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String, val icon: ImageVector) {
+enum class Tab(val label: String, val icon: ImageVector) {
     PLAY("Jouer", Icons.Outlined.Explore), STATS("Stats", Icons.Outlined.BarChart)
 }
 
@@ -77,14 +77,32 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 private fun App(vm: AppViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.PLAY) }
+    AppContent(
+        state, tab, onTab = { tab = it },
+        onSubmit = vm::submit, onGiveUp = vm::giveUp, onNext = vm::next,
+        onGoal = vm::setGoal, onReset = vm::resetProgress,
+    )
+}
 
-    Column(Modifier.fillMaxSize()) {
+@Composable
+fun AppContent(
+    state: UiState,
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    onSubmit: (Double, Double) -> Unit,
+    onGiveUp: (Double, Double) -> Unit,
+    onNext: () -> Unit,
+    onGoal: (String) -> Unit,
+    onReset: () -> Unit,
+    mapOverride: (@Composable () -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxSize().background(Palette.Background)) {
         // La carte reste composée sous l'onglet Stats : on retrouve la vue telle qu'on l'a laissée.
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            PlayScreen(state, vm::submit, vm::giveUp, vm::next)
+            PlayScreen(state, onSubmit, onGiveUp, onNext, mapOverride)
             if (tab == Tab.STATS) {
-                BackHandler { tab = Tab.PLAY }
-                StatsScreen(state, onGoal = vm::setGoal, onReset = vm::resetProgress)
+                BackHandler { onTab(Tab.PLAY) }
+                StatsScreen(state, onGoal = onGoal, onReset = onReset)
             }
         }
         HorizontalDivider(color = Palette.Line, thickness = 0.5.dp)
@@ -95,7 +113,7 @@ private fun App(vm: AppViewModel) {
             Tab.entries.forEach { t ->
                 val on = t == tab
                 Column(
-                    Modifier.weight(1f).clickable { tab = t }.padding(vertical = 8.dp),
+                    Modifier.weight(1f).clickable { onTab(t) }.padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(t.icon, contentDescription = null, tint = if (on) Palette.Text else Palette.Muted, modifier = Modifier.size(22.dp))

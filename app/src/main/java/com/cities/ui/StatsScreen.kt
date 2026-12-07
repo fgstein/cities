@@ -54,7 +54,7 @@ import com.cities.learn.Scheduler
 import com.cities.learn.Status
 
 private enum class Filter(val label: String) {
-    TO_REVIEW("À réviser"), LEARNING("En cours"), MASTERED("Maîtrisées"), ALL("Toutes vues")
+    TO_REVIEW("À réviser"), LEARNING("En cours"), MASTERED("Maîtrisées"), ALL("Vues")
 }
 
 @Composable
