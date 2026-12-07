@@ -1,5 +1,6 @@
 package com.cities.ui
 
+import android.graphics.PointF
 import android.view.Gravity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -96,6 +97,12 @@ fun PlayScreen(
                 setAttributionMargins(px(8.dp), 0, 0, px(6.dp))
                 setAttributionTintColor(0x668E8C87)
             }
+            // Pincement et double tap zooment sur le réticule (centre de la vue), pas entre les doigts.
+            fun centerFocal() {
+                h.map.uiSettings.focalPoint = PointF(h.view.width / 2f, h.view.height / 2f)
+            }
+            centerFocal()
+            h.view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> centerFocal() }
             h.map.setMinZoomPreference(MIN_ZOOM)
             h.map.setMaxZoomPreference(MAX_ZOOM)
             h.map.setLatLngBoundsForCameraTarget(PAN_BOUNDS)
