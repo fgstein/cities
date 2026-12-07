@@ -1,0 +1,246 @@
+package com.cities.ui
+
+import android.view.Gravity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.QuestionMark
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cities.Answer
+import com.cities.UiState
+import com.cities.map.MAX_ZOOM
+import com.cities.map.MIN_ZOOM
+import com.cities.map.MapHandle
+import com.cities.map.MapLibreView
+import com.cities.map.PAN_BOUNDS
+import com.cities.map.centerLatLng
+import com.cities.map.frameAnswer
+import com.cities.map.frameFrance
+import com.cities.map.satelliteStyleJson
+import com.cities.map.showAnswer
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.Style
+
+@Composable
+fun PlayScreen(
+    state: UiState,
+    onSubmit: (Double, Double) -> Unit,
+    onGiveUp: (Double, Double) -> Unit,
+    onNext: () -> Unit,
+) {
+    var handle by remember { mutableStateOf<MapHandle?>(null) }
+    val density = LocalDensity.current
+    fun px(dp: Dp) = with(density) { dp.roundToPx() }
+    // Marges (gauche, haut, droite, bas) pour cadrer sans passer sous le bandeau ni les boutons.
+    val framePadding = intArrayOf(px(56.dp), px(110.dp), px(56.dp), px(110.dp))
+    val answerPadding = intArrayOf(px(80.dp), px(200.dp), px(80.dp), px(200.dp))
+
+    val city = state.current
+    val answer = state.answer
+
+    Box(Modifier.fillMaxSize()) {
+        MapLibreView(
+            style = remember { Style.Builder().fromJson(satelliteStyleJson()) },
+            modifier = Modifier.fillMaxSize(),
+        ) { h ->
+            h.map.uiSettings.apply {
+                isRotateGesturesEnabled = false
+                isTiltGesturesEnabled = false
+                isCompassEnabled = false
+                isLogoEnabled = false
+                attributionGravity = Gravity.BOTTOM or Gravity.START
+                setAttributionMargins(px(8.dp), 0, 0, px(6.dp))
+                setAttributionTintColor(0x668E8C87)
+            }
+            h.map.setMinZoomPreference(MIN_ZOOM)
+            h.map.setMaxZoomPreference(MAX_ZOOM)
+            h.map.setLatLngBoundsForCameraTarget(PAN_BOUNDS)
+            h.map.frameFrance(framePadding, animate = false)
+            handle = h
+        }
+
+        // Nouvelle ville : retour sur la France entière. Réponse : contour de la commune.
+        LaunchedEffect(handle, city?.code, answer) {
+            val h = handle ?: return@LaunchedEffect
+            if (answer != null && city != null) {
+                val guess = LatLng(answer.lat, answer.lon)
+                h.style.showAnswer(city, guess)
+                h.map.frameAnswer(city, guess, answerPadding)
+            } else {
+                h.style.showAnswer(null, null)
+                h.map.frameFrance(framePadding, animate = true)
+            }
+        }
+
+        AnimatedVisibility(
+            visible = answer == null && city != null,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) { Reticle() }
+
+        Banner(state, Modifier.align(Alignment.TopCenter))
+
+        fun target(): LatLng? = handle?.centerLatLng()
+
+        Column(
+            Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (city != null && answer == null) {
+                RoundButton(Icons.Rounded.FilterCenterFocus, "Recentrer sur la France", 40.dp) {
+                    handle?.map?.frameFrance(framePadding, animate = true)
+                }
+                RoundButton(Icons.Rounded.QuestionMark, "Je ne sais pas", 40.dp) {
+                    target()?.let { onGiveUp(it.latitude, it.longitude) }
+                }
+                Spacer(Modifier.height(6.dp))
+                RoundButton(Icons.Rounded.Check, "Valider", 50.dp, accent = true) {
+                    target()?.let { onSubmit(it.latitude, it.longitude) }
+                }
+            } else if (answer != null) {
+                RoundButton(Icons.AutoMirrored.Rounded.ArrowForward, "Ville suivante", 50.dp, accent = true, onClick = onNext)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Banner(state: UiState, modifier: Modifier) {
+    val city = state.current
+    Surface(
+        modifier = modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = Palette.Background.copy(alpha = 0.86f),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            when {
+                !state.loaded -> Text("Chargement…", color = Palette.Muted, fontSize = 15.sp)
+                city == null -> {
+                    Text("C'est tout pour aujourd'hui", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Toutes les villes ont déjà été vues aujourd'hui. Revenez demain.",
+                        color = Palette.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
+                    )
+                }
+                else -> {
+                    Text(
+                        city.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center, lineHeight = 28.sp,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val sub = buildString {
+                        append("n° ${city.rank} · ${formatInt(city.population)} hab.")
+                        if (state.answer != null) append(" · ${city.departmentName} (${city.department})")
+                    }
+                    Text(sub, color = Palette.Muted, fontSize = 13.sp)
+                    state.answer?.let { ResultLine(it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultLine(answer: Answer) {
+    val (color, text) = when {
+        answer.correct -> Palette.Good to "Trouvée"
+        answer.gaveUp -> Palette.Bad to "Passée"
+        else -> Palette.Bad to "Manquée · à ${formatKm(answer.distanceKm)}"
+    }
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Petit réticule : traits fins clairs, doublés d'une ombre pour rester lisibles sur toute image. */
+@Composable
+private fun Reticle() {
+    Canvas(Modifier.size(44.dp)) {
+        val c = Offset(size.width / 2, size.height / 2)
+        val arm = size.width / 2
+        val gap = 6.dp.toPx()
+        fun lines(color: Color, w: Float) {
+            drawLine(color, Offset(c.x, c.y - arm), Offset(c.x, c.y - gap), w, StrokeCap.Round)
+            drawLine(color, Offset(c.x, c.y + gap), Offset(c.x, c.y + arm), w, StrokeCap.Round)
+            drawLine(color, Offset(c.x - arm, c.y), Offset(c.x - gap, c.y), w, StrokeCap.Round)
+            drawLine(color, Offset(c.x + gap, c.y), Offset(c.x + arm, c.y), w, StrokeCap.Round)
+        }
+        val shadow = Color.Black.copy(alpha = 0.55f)
+        lines(shadow, 3.5.dp.toPx())
+        drawCircle(shadow, 2.2.dp.toPx(), c)
+        lines(Color(0xFFF2F0EA), 1.5.dp.toPx())
+        drawCircle(Color(0xFFF2F0EA), 1.3.dp.toPx(), c)
+        drawCircle(shadow, arm * 0.62f, c, style = Stroke(2.5.dp.toPx()))
+        drawCircle(Color(0xFFF2F0EA).copy(alpha = 0.8f), arm * 0.62f, c, style = Stroke(1.dp.toPx()))
+    }
+}
+
+@Composable
+private fun RoundButton(
+    icon: ImageVector,
+    description: String,
+    size: Dp,
+    accent: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (accent) Palette.Accent else Palette.Background.copy(alpha = 0.82f),
+        contentColor = if (accent) Palette.OnAccent else Palette.Text,
+        modifier = Modifier.size(size),
+        shadowElevation = 2.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = description, modifier = Modifier.size(size * 0.46f))
+        }
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Réticule sobre -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#E4E2DD" android:strokeWidth="2.5"
+        android:pathData="M54,36a18,18 0,1 0,0.01 0z" />
+    <path android:strokeColor="#E4E2DD" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M54,28L54,42M54,66L54,80M28,54L42,54M66,54L80,54" />
+    <path android:fillColor="#A9B8A6"
+        android:pathData="M54,51a3,3 0,1 0,0.01 0z" />
+</vector>

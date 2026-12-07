@@ -1,0 +1,55 @@
+# Villes
+
+**Télécharger l'APK :** https://github.com/fgstein/cities/releases/download/latest/villes.apk
+(mis à jour automatiquement à chaque push par GitHub Actions).
+
+Application Android pour apprendre où se trouvent les villes de France.
+
+## Principe
+
+- Une carte satellite (orthophotos IGN, sans aucun libellé), centrée sur la France : zoom, dézoom, déplacement.
+- Le nom d'une ville s'affiche en haut ; placer le réticule central dessus et valider (bouton ✓ à droite).
+- La réponse est juste si le réticule est **dans la commune** (contour administratif, pas l'aire urbaine).
+  Le contour de la commune s'affiche ensuite, avec la distance si c'est raté.
+- Bouton « ? » : je ne sais pas (compte comme une erreur et montre la ville).
+- Bouton de recentrage sur la France.
+
+Les villes sont proposées par ordre de population municipale (INSEE), de Paris jusqu'aux communes de
+10 000 habitants (≈ 990 villes de métropole, Corse comprise).
+
+## Apprentissage
+
+Répétition espacée au jour près (`app/src/main/java/com/cities/learn/Scheduler.kt`) :
+
+| Situation | Effet |
+|---|---|
+| Trouvée du premier coup | maîtrisée, revue dans 7 jours |
+| Ratée | « à réviser », reproposée **dès le lendemain** (jamais le jour même) |
+| Retrouvée après une erreur | « en cours », revue dans 3 jours, puis ×2,5 |
+| Intervalle ≥ 7 jours | maîtrisée |
+| Maîtrisée puis ratée | repasse « à réviser » |
+
+Ordre de proposition : villes à réviser dues, puis révisions dues, puis la ville la plus peuplée jamais vue,
+puis (s'il n'y a plus rien) de l'avance sur les révisions. Une ville déjà vue dans la journée n'est jamais
+reproposée le même jour.
+
+## Statistiques
+
+Onglet « Stats » : villes maîtrisées / en cours / à réviser, activité du jour, liste filtrable des villes,
+et l'**objectif** : pourcentage de villes maîtrisées parmi celles jusqu'à Chartres (n° 194) incluse.
+L'objectif se change à tout moment (« Changer d'objectif ») ; une fois atteint, l'appli propose d'en choisir un autre.
+
+## Données
+
+`data/cities.json` est généré par [`tools/build_cities.py`](tools/build_cities.py) (populations INSEE via
+`@etalab/decoupage-administratif`, contours de communes simplifiés à ~40 m via `france-geojson`).
+Les contours des communes nouvelles sont reconstitués par union de leurs communes déléguées.
+
+## Compiler
+
+Prérequis : JDK 17+ et le SDK Android (plateforme 35), indiqué dans `local.properties` (`sdk.dir=...`).
+
+```bash
+./gradlew testDebugUnitTest   # tests unitaires (algorithme, données, géométrie)
+./gradlew assembleDebug       # APK : app/build/outputs/apk/debug/app-debug.apk
+```

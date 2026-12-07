@@ -1,0 +1,360 @@
+package com.cities.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.cities.UiState
+import com.cities.data.City
+import com.cities.learn.CityProgress
+import com.cities.learn.Scheduler
+import com.cities.learn.Status
+
+private enum class Filter(val label: String) {
+    TO_REVIEW("À réviser"), LEARNING("En cours"), MASTERED("Maîtrisées"), ALL("Toutes vues")
+}
+
+@Composable
+fun StatsScreen(state: UiState, onGoal: (String) -> Unit, onReset: () -> Unit) {
+    val progress = state.save.progress
+    val statuses = remember(progress, state.cities) { state.cities.associate { it.code to Scheduler.status(progress[it.code]) } }
+    val counts = statuses.values.groupingBy { it }.eachCount()
+    var filter by rememberSaveable { mutableStateOf(Filter.TO_REVIEW) }
+    var pickGoal by rememberSaveable { mutableStateOf(false) }
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
+
+    val listed = remember(statuses, filter) {
+        state.cities.filter { c ->
+            val st = statuses[c.code]
+            when (filter) {
+                Filter.TO_REVIEW -> st == Status.TO_REVIEW
+                Filter.LEARNING -> st == Status.LEARNING
+                Filter.MASTERED -> st == Status.MASTERED
+                Filter.ALL -> st != Status.NEW
+            }
+        }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().background(Palette.Background).statusBarsPadding(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        item {
+            Text("Progression", color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tile("Maîtrisées", counts[Status.MASTERED] ?: 0, Palette.Good, Modifier.weight(1f))
+                Tile("En cours", counts[Status.LEARNING] ?: 0, Palette.Warm, Modifier.weight(1f))
+                Tile("À réviser", counts[Status.TO_REVIEW] ?: 0, Palette.Bad, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            TodayCard(state)
+            Spacer(Modifier.height(10.dp))
+            GoalCard(state, statuses, onChange = { pickGoal = true })
+            Spacer(Modifier.height(22.dp))
+            FilterRow(filter, counts) { filter = it }
+            Spacer(Modifier.height(6.dp))
+        }
+        if (listed.isEmpty()) {
+            item {
+                Text(
+                    "Aucune ville ici pour l'instant.",
+                    color = Palette.Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp),
+                )
+            }
+        }
+        items(listed, key = { it.code }) { c ->
+            CityRow(c, progress[c.code], state.today)
+            HorizontalDivider(color = Palette.Line, thickness = 0.5.dp)
+        }
+        item {
+            Spacer(Modifier.height(28.dp))
+            TextButton(onClick = { confirmReset = true }) {
+                Text("Réinitialiser la progression", color = Palette.Muted, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+
+    if (pickGoal) {
+        GoalPicker(state, onPick = { onGoal(it); pickGoal = false }, onDismiss = { pickGoal = false })
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            containerColor = Palette.Surface,
+            title = { Text("Tout effacer ?", color = Palette.Text) },
+            text = { Text("La progression sur toutes les villes sera perdue.", color = Palette.Muted) },
+            confirmButton = {
+                TextButton(onClick = { confirmReset = false; onReset() }) { Text("Effacer", color = Palette.Bad) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("Annuler", color = Palette.Text) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = Palette.Surface) {
+        Box(Modifier.padding(16.dp)) { content() }
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: Int, color: Color, modifier: Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(14.dp), color = Palette.Surface) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(formatInt(value), color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+                Spacer(Modifier.width(6.dp))
+                Text(label, color = Palette.Muted, fontSize = 12.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayCard(state: UiState) {
+    val day = state.save.days[state.today]
+    val answered = day?.answered ?: 0
+    val correct = day?.correct ?: 0
+    val due = Scheduler.dueCount(state.save.progress, state.today)
+    val seen = state.save.progress.values.count { it.seen > 0 }
+    Card {
+        Column {
+            Text("Aujourd'hui", color = Palette.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Metric("Réponses", formatInt(answered), Modifier.weight(1f))
+                Metric("Justes", if (answered == 0) "–" else "${correct * 100 / answered} %", Modifier.weight(1f))
+                Metric("Révisions dues", formatInt(due), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "${formatInt(seen)} villes vues sur ${formatInt(state.cities.size)}",
+                color = Palette.Muted, fontSize = 12.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Metric(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(value, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = Palette.Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: () -> Unit) {
+    val goal = state.goal ?: return
+    val scope = state.cities.take(goal.rank)
+    val mastered = scope.count { statuses[it.code] == Status.MASTERED }
+    val seen = scope.count { statuses[it.code] != Status.NEW }
+    val pct = if (scope.isEmpty()) 0 else mastered * 100 / scope.size
+    val reached = mastered == scope.size
+    Card {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Objectif", color = Palette.Muted, fontSize = 12.sp)
+                    Text(
+                        "Jusqu'à ${goal.name} (n° ${goal.rank})",
+                        color = Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text("$pct %", color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.height(12.dp))
+            Bar(mastered.toFloat() / scope.size, seen.toFloat() / scope.size)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "${formatInt(mastered)} maîtrisées · ${formatInt(seen)} vues · ${formatInt(scope.size)} villes",
+                color = Palette.Muted, fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            if (reached) {
+                Text("Objectif atteint.", color = Palette.Good, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                Surface(
+                    onClick = onChange, shape = RoundedCornerShape(10.dp), color = Palette.Accent,
+                    modifier = Modifier.padding(top = 10.dp),
+                ) {
+                    Text(
+                        "Choisir un nouvel objectif", color = Palette.OnAccent, fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
+            } else {
+                TextButton(onClick = onChange, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Text("Changer d'objectif", color = Palette.Accent, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+/** Barre de progression fine : maîtrisées (plein) devant vues (atténué). */
+@Composable
+private fun Bar(main: Float, secondary: Float) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Palette.SurfaceHigh)) {
+        Box(Modifier.fillMaxWidth(secondary.coerceIn(0f, 1f)).fillMaxHeight().background(Palette.Accent.copy(alpha = 0.25f)))
+        Box(Modifier.fillMaxWidth(main.coerceIn(0f, 1f)).fillMaxHeight().background(Palette.Accent))
+    }
+}
+
+@Composable
+private fun FilterRow(selected: Filter, counts: Map<Status, Int>, onSelect: (Filter) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Filter.entries.forEach { f ->
+            val on = f == selected
+            Text(
+                f.label,
+                color = if (on) Palette.Text else Palette.Muted,
+                fontSize = 13.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .then(
+                        if (on) Modifier.background(Palette.SurfaceHigh)
+                        else Modifier.border(0.5.dp, Palette.Line, RoundedCornerShape(50))
+                    )
+                    .clickable { onSelect(f) }
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CityRow(c: City, p: CityProgress?, today: Long) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("${c.rank}", color = Palette.Muted, fontSize = 13.sp, modifier = Modifier.width(40.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.name, color = Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${c.departmentName} (${c.department})", color = Palette.Muted, fontSize = 12.sp, maxLines = 1)
+        }
+        if (p != null) {
+            Column(horizontalAlignment = Alignment.End) {
+                Row {
+                    Text("${p.correct}", color = Palette.Good, fontSize = 13.sp)
+                    Text(" / ", color = Palette.Muted, fontSize = 13.sp)
+                    Text("${p.wrong}", color = Palette.Bad, fontSize = 13.sp)
+                }
+                Text(dueLabel(p, today), color = Palette.Muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+private fun dueLabel(p: CityProgress, today: Long): String {
+    val d = p.dueDay - today
+    return when {
+        p.lastDay == today && d <= 1 -> "demain"
+        d <= 0 -> "à revoir"
+        d == 1L -> "demain"
+        else -> "dans $d j"
+    }
+}
+
+@Composable
+private fun GoalPicker(state: UiState, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val q = normalize(query.trim())
+    val list = remember(q) { if (q.isEmpty()) state.cities else state.cities.filter { normalize(it.name).contains(q) } }
+    val goalRank = state.goal?.rank ?: 1
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (goalRank - 3).coerceAtLeast(0))
+    LaunchedEffect(q) { if (q.isNotEmpty()) listState.scrollToItem(0) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.8f),
+            shape = RoundedCornerShape(18.dp), color = Palette.Surface,
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Nouvel objectif", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "Les villes jusqu'à celle-ci (incluse) comptent pour l'objectif.",
+                    color = Palette.Muted, fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    placeholder = { Text("Rechercher une ville", color = Palette.Muted) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Palette.Accent, unfocusedBorderColor = Palette.Line,
+                        focusedTextColor = Palette.Text, unfocusedTextColor = Palette.Text, cursorColor = Palette.Accent,
+                    ),
+                )
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(Modifier.weight(1f), state = listState) {
+                    items(list, key = { it.code }) { c ->
+                        val current = c.code == state.save.goalCode
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(c.code) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${c.rank}", color = Palette.Muted, fontSize = 13.sp, modifier = Modifier.width(40.dp))
+                            Text(
+                                c.name, color = if (current) Palette.Accent else Palette.Text, fontSize = 15.sp,
+                                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            Text("(${c.department})", color = Palette.Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                    Text("Fermer", color = Palette.Text)
+                }
+            }
+        }
+    }
+}
