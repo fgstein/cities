@@ -14,7 +14,7 @@ Application Android pour apprendre où se trouvent les villes de France.
 - Bouton « ? » : je ne sais pas (compte comme une erreur et montre la ville).
 - Bouton de recentrage sur la France.
 - Option (onglet Stats, activée par défaut) : les villes maîtrisées sont marquées sur la carte par un point
-  discret et, à partir du zoom 9, leur contour en trait fin. Aucun nom n'est affiché, et la ville demandée
+  discret et, à partir du zoom 8, leur contour (trait sable clair sur liseré sombre, voile léger). Aucun nom n'est affiché, et la ville demandée
   n'est jamais marquée.
 - Le zoom (pincement, double tap) se fait sur le réticule.
 

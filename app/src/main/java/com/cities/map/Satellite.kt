@@ -71,7 +71,6 @@ private const val FILL = "#F2F0EA"
 
 private const val MASTERED_SOURCE = "mastered"
 private const val MASTERED_POINTS = "mastered-points"
-private const val MASTERED_COLOR = "#A9B8A6"
 /** Points : sable clair, lisible sur la végétation comme sur la mer, sans être vif. */
 private const val MASTERED_DOT = "#E6DCC0"
 
@@ -80,10 +79,23 @@ private fun Style.ensureLayers() {
     // Villes maîtrisées : sous les calques de réponse. Point discret, contour fin à partir du zoom 9.
     addSource(GeoJsonSource(MASTERED_SOURCE))
     addSource(GeoJsonSource(MASTERED_POINTS))
+    // Contours : voile léger, liseré sombre puis trait sable clair, lisibles sur champs comme sur bâti.
+    addLayer(
+        FillLayer("mastered-fill", MASTERED_SOURCE).withProperties(
+            fillColor(MASTERED_DOT), fillOpacity(0.07f),
+        ).apply { minZoom = 8f }
+    )
+    addLayer(
+        LineLayer("mastered-casing", MASTERED_SOURCE).withProperties(
+            lineColor("#0F1012"), lineOpacity(0.45f),
+            lineWidth(interpolate(linear(), zoom(), stop(8, 2.6f), stop(13, 3.6f))),
+        ).apply { minZoom = 8f }
+    )
     addLayer(
         LineLayer("mastered-line", MASTERED_SOURCE).withProperties(
-            lineColor(MASTERED_COLOR), lineWidth(1f), lineOpacity(0.55f),
-        ).apply { minZoom = 9f }
+            lineColor(MASTERED_DOT), lineOpacity(0.9f),
+            lineWidth(interpolate(linear(), zoom(), stop(8, 1.2f), stop(13, 1.8f))),
+        ).apply { minZoom = 8f }
     )
     addLayer(
         CircleLayer("mastered-dot", MASTERED_POINTS).withProperties(

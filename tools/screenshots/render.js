@@ -20,6 +20,7 @@ const scenes = {
   agglo_paris: {city: agg[0], guess: [48.8584, 2.2945], bounds: bbox(agg[0], [48.8584, 2.2945]), padding:{left:20,top:150,right:20,bottom:150}},
   france: {bounds: [[-5.2,41.3],[9.65,51.15]], padding:{left:8,top:110,right:8,bottom:110}, mastered},
   paris: {center:[2.35,48.86], zoom:9.5, mastered},
+  paris11: {center:[2.30,48.86], zoom:11.5, mastered},
   answer: {city: ch, guess, mastered, bounds: [[Math.min(minLon,guess[1]),Math.min(minLat,guess[0])],[Math.max(maxLon,guess[1]),Math.max(maxLat,guess[0])]], padding:{left:80,top:200,right:80,bottom:200}},
   zoomed: {center:[1.4875,48.4478], zoom:15},
 };
