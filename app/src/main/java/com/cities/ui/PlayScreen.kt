@@ -62,6 +62,7 @@ import com.cities.map.frameFrance
 import com.cities.map.satelliteStyleJson
 import com.cities.map.showAnswer
 import com.cities.map.showMastered
+import com.cities.data.Mode
 import com.cities.learn.Scheduler
 import com.cities.learn.Status
 import org.maplibre.android.geometry.LatLng
@@ -127,9 +128,9 @@ fun PlayScreen(
         }
 
         // Villes maîtrisées (option), sauf la ville demandée pour ne pas donner la réponse.
-        val mastered = remember(state.cities, state.save.progress, state.save.showMastered, city?.code) {
+        val mastered = remember(state.cities, state.data.progress, state.save.showMastered, city?.code) {
             if (!state.save.showMastered) emptyList()
-            else state.cities.filter { it.code != city?.code && Scheduler.status(state.save.progress[it.code]) == Status.MASTERED }
+            else state.cities.filter { it.code != city?.code && Scheduler.status(state.data.progress[it.code]) == Status.MASTERED }
         }
         LaunchedEffect(handle, mastered) { handle?.style?.showMastered(mastered) }
 
@@ -188,6 +189,9 @@ private fun Banner(state: UiState, modifier: Modifier) {
                     )
                 }
                 else -> {
+                    if (state.mode == Mode.AGGLOS) {
+                        Text("Agglomération", color = Palette.Muted, fontSize = 11.sp, letterSpacing = 1.sp)
+                    }
                     Text(
                         city.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center, lineHeight = 28.sp,
@@ -195,6 +199,7 @@ private fun Banner(state: UiState, modifier: Modifier) {
                     Spacer(Modifier.height(2.dp))
                     val sub = buildString {
                         append("n° ${city.rank} · ${formatInt(city.population)} hab.")
+                        if (city.communeCount > 1) append(" · ${city.communeCount} communes")
                         if (state.answer != null) append(" · ${city.departmentName} (${city.department})")
                     }
                     Text(sub, color = Palette.Muted, fontSize = 13.sp)

@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cities.data.City
 import com.cities.data.DayCount
+import com.cities.data.Mode
+import com.cities.data.ModeData
 import com.cities.data.ProgressStore
 import com.cities.data.SaveData
 import com.cities.data.loadCities
@@ -19,16 +21,26 @@ import java.time.LocalDate
 
 data class Answer(val lat: Double, val lon: Double, val correct: Boolean, val distanceKm: Double, val gaveUp: Boolean = false)
 
+/** Liste de villes d'un mode, triée par population, avec un index par code. */
+class Dataset(val cities: List<City>) {
+    val byCode: Map<String, City> = cities.associateBy { it.code }
+    val codes: List<String> = cities.map { it.code }
+}
+
 data class UiState(
-    val cities: List<City> = emptyList(),
-    val byCode: Map<String, City> = emptyMap(),
+    val datasets: Map<Mode, Dataset> = emptyMap(),
     val save: SaveData = SaveData(),
     val current: City? = null,
     val answer: Answer? = null,
     val today: Long = LocalDate.now().toEpochDay(),
 ) {
+    val mode: Mode get() = save.mode
+    val cities: List<City> get() = datasets[mode]?.cities.orEmpty()
+    val byCode: Map<String, City> get() = datasets[mode]?.byCode.orEmpty()
+    /** Progression du mode actif. */
+    val data: ModeData get() = save.data(mode)
     val loaded: Boolean get() = cities.isNotEmpty()
-    val goal: City? get() = byCode[save.goalCode]
+    val goal: City? get() = byCode[data.goalCode]
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -40,65 +52,77 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val (cities, save) = withContext(Dispatchers.IO) {
-                app.assets.open("cities.json").use { loadCities(it) } to store.load()
+            val (datasets, loaded) = withContext(Dispatchers.IO) {
+                Mode.entries.associateWith { m -> Dataset(app.assets.open(m.asset).use { loadCities(it) }) } to store.load()
             }
-            val byCode = cities.associateBy { it.code }
-            val today = LocalDate.now().toEpochDay()
-            val save2 = if (save.goalCode in byCode) save else save.copy(goalCode = SaveData.CHARTRES)
-            val current = save2.currentCode?.let { byCode[it] }
-                ?.takeIf { save2.progress[it.code]?.lastDay != today }
-                ?: pickNext(cities, save2, today, null)
-            _state.value = UiState(cities, byCode, save2.copy(currentCode = current?.code), current, null, today)
+            var save = loaded
+            for (m in Mode.entries) {
+                val d = save.data(m)
+                if (d.goalCode !in datasets.getValue(m).byCode) save = save.with(m, d.copy(goalCode = SaveData.defaultGoal(m)))
+            }
+            _state.value = resume(UiState(datasets, save), LocalDate.now().toEpochDay())
         }
     }
 
-    private fun pickNext(cities: List<City>, save: SaveData, today: Long, exclude: String?): City? {
-        val code = Scheduler.next(cities.map { it.code }, save.progress, today, exclude)
-        return cities.firstOrNull { it.code == code }
+    /** Reprend la ville en attente du mode actif, ou en choisit une nouvelle. */
+    private fun resume(s: UiState, today: Long): UiState {
+        val d = s.data
+        val current = d.currentCode?.let { s.byCode[it] }
+            ?.takeIf { d.progress[it.code]?.lastDay != today }
+            ?: pickNext(s, d, today, null)
+        return s.copy(save = s.save.with(s.mode, d.copy(currentCode = current?.code)), current = current, answer = null, today = today)
     }
 
-    /** Valide la position du réticule pour la ville courante. */
-    fun submit(lat: Double, lon: Double) {
+    private fun pickNext(s: UiState, d: ModeData, today: Long, exclude: String?): City? {
+        val ds = s.datasets[s.mode] ?: return null
+        return Scheduler.next(ds.codes, d.progress, today, exclude)?.let { ds.byCode[it] }
+    }
+
+    private fun record(lat: Double, lon: Double, gaveUp: Boolean) {
         val s = _state.value
         val city = s.current ?: return
         if (s.answer != null) return
         val today = LocalDate.now().toEpochDay()
         val distance = city.distanceKm(lat, lon)
-        val correct = distance == 0.0
-        val progress = s.save.progress + (city.code to Scheduler.answer(s.save.progress[city.code], correct, today))
-        val day = s.save.days[today] ?: DayCount()
-        val days = s.save.days + (today to DayCount(day.answered + 1, day.correct + if (correct) 1 else 0))
-        val save = s.save.copy(progress = progress, days = days, currentCode = null)
-        _state.value = s.copy(save = save, answer = Answer(lat, lon, correct, distance), today = today)
+        val correct = !gaveUp && distance == 0.0
+        val d = s.data
+        val day = d.days[today] ?: DayCount()
+        val nd = d.copy(
+            progress = d.progress + (city.code to Scheduler.answer(d.progress[city.code], correct, today)),
+            days = d.days + (today to DayCount(day.answered + 1, day.correct + if (correct) 1 else 0)),
+            currentCode = null,
+        )
+        val save = s.save.with(s.mode, nd)
+        _state.value = s.copy(save = save, answer = Answer(lat, lon, correct, distance, gaveUp), today = today)
         persist(save)
     }
 
+    /** Valide la position du réticule pour la ville courante. */
+    fun submit(lat: Double, lon: Double) = record(lat, lon, gaveUp = false)
+
     /** « Je ne sais pas » : compte comme une erreur, la ville est montrée. */
-    fun giveUp(lat: Double, lon: Double) {
-        val s = _state.value
-        val city = s.current ?: return
-        if (s.answer != null) return
-        val today = LocalDate.now().toEpochDay()
-        val progress = s.save.progress + (city.code to Scheduler.answer(s.save.progress[city.code], false, today))
-        val day = s.save.days[today] ?: DayCount()
-        val days = s.save.days + (today to DayCount(day.answered + 1, day.correct))
-        val save = s.save.copy(progress = progress, days = days, currentCode = null)
-        _state.value = s.copy(save = save, answer = Answer(lat, lon, false, city.distanceKm(lat, lon), gaveUp = true), today = today)
-        persist(save)
-    }
+    fun giveUp(lat: Double, lon: Double) = record(lat, lon, gaveUp = true)
 
     fun next() {
         val s = _state.value
         val today = LocalDate.now().toEpochDay()
-        val current = pickNext(s.cities, s.save, today, s.current?.code)
-        val save = s.save.copy(currentCode = current?.code)
+        val current = pickNext(s, s.data, today, s.current?.code)
+        val save = s.save.with(s.mode, s.data.copy(currentCode = current?.code))
         _state.value = s.copy(current = current, answer = null, save = save, today = today)
         persist(save)
     }
 
+    /** Change de mode ; la progression de chaque mode est conservée. */
+    fun setMode(mode: Mode) {
+        val s = _state.value
+        if (s.mode == mode || !s.loaded) return
+        val switched = resume(s.copy(save = s.save.copy(mode = mode)), LocalDate.now().toEpochDay())
+        _state.value = switched
+        persist(switched.save)
+    }
+
     fun setGoal(code: String) {
-        _state.update { it.copy(save = it.save.copy(goalCode = code)) }
+        _state.update { it.copy(save = it.save.with(it.mode, it.data.copy(goalCode = code))) }
         persist(_state.value.save)
     }
 
@@ -107,23 +131,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         persist(_state.value.save)
     }
 
+    /** Efface la progression du mode actif seulement. */
     fun resetProgress() {
         val s = _state.value
-        val today = LocalDate.now().toEpochDay()
-        val fresh = SaveData(goalCode = SaveData.CHARTRES, showMastered = s.save.showMastered)
-        val current = pickNext(s.cities, fresh, today, null)
-        val save = fresh.copy(currentCode = current?.code)
-        _state.value = s.copy(save = save, current = current, answer = null, today = today)
-        persist(save)
+        val fresh = s.save.with(s.mode, ModeData(goalCode = SaveData.defaultGoal(s.mode)))
+        val next = resume(s.copy(save = fresh), LocalDate.now().toEpochDay())
+        _state.value = next
+        persist(next.save)
     }
 
     /** Recalcule « aujourd'hui » (l'appli peut rester ouverte au passage de minuit). */
     fun refreshDay() {
         val today = LocalDate.now().toEpochDay()
         val s = _state.value
-        if (s.today == today) return
-        val current = if (s.current == null && s.loaded) pickNext(s.cities, s.save, today, null) else s.current
-        _state.value = s.copy(today = today, current = current, save = s.save.copy(currentCode = current?.code))
+        if (s.today == today || !s.loaded) return
+        _state.value = if (s.current == null) resume(s, today) else s.copy(today = today)
     }
 
     private fun persist(save: SaveData) {

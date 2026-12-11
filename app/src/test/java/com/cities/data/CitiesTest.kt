@@ -34,4 +34,36 @@ class CitiesTest {
         val d = paris.distanceKm(48.8049, 2.1204) // Versailles : ~ 8 km du bord de Paris
         assertTrue("distance $d", d in 5.0..12.0)
     }
+
+    private val agglos = javaClass.classLoader!!.getResourceAsStream("agglos.json").use { loadCities(it) }
+
+    @Test fun agglomerations() {
+        assertEquals("Paris", agglos[0].name)
+        assertTrue(agglos.zipWithNext().all { (a, b) -> a.population >= b.population })
+        val chartres = agglos.first { it.code == SaveData.CHARTRES_UU }
+        assertEquals("Chartres", chartres.name)
+        assertTrue(chartres.communeCount > 1)
+        val paris = agglos[0]
+        assertTrue(paris.contains(48.8049, 2.1204)) // Versailles fait partie de l'agglomération parisienne
+        assertTrue(paris.contains(48.8584, 2.2945))
+        assertFalse(paris.contains(48.4478, 1.4875)) // Chartres n'en fait pas partie
+        assertTrue(agglos.first { it.name == "Lyon" }.contains(45.7667, 4.8800)) // Villeurbanne
+    }
+
+    @Test fun oldSaveFilesStillLoad() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        java.io.File(dir, "progress.json").writeText(
+            """{"progress":{"75056":{"seen":1,"correct":1,"intervalDays":7,"dueDay":10,"lastDay":3,"lastCorrect":true}},"goalCode":"69123"}"""
+        )
+        val save = ProgressStore(dir).load()
+        assertEquals(Mode.COMMUNES, save.mode)
+        assertEquals("69123", save.data(Mode.COMMUNES).goalCode)
+        assertEquals(1, save.data(Mode.COMMUNES).progress.size)
+        assertEquals(SaveData.CHARTRES_UU, save.data(Mode.AGGLOS).goalCode)
+        assertTrue(save.data(Mode.AGGLOS).progress.isEmpty())
+        // Les modes restent indépendants.
+        val upd = save.with(Mode.AGGLOS, save.agglo.copy(goalCode = "UU00759"))
+        assertEquals("69123", upd.goalCode)
+        assertEquals("UU00759", upd.data(Mode.AGGLOS).goalCode)
+    }
 }

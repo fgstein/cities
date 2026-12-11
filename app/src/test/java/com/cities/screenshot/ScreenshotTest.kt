@@ -20,7 +20,11 @@ import androidx.compose.ui.test.performClick
 import com.cities.Answer
 import com.cities.AppContent
 import com.cities.Tab
+import com.cities.Dataset
 import com.cities.UiState
+import com.cities.data.City
+import com.cities.data.Mode
+import com.cities.data.ModeData
 import com.cities.data.DayCount
 import com.cities.data.SaveData
 import com.cities.data.loadCities
@@ -45,27 +49,31 @@ import java.io.File
 class ScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val cities = javaClass.classLoader!!.getResourceAsStream("cities.json").use { loadCities(it) }
-    private val byCode = cities.associateBy { it.code }
+    private fun load(name: String) = javaClass.classLoader!!.getResourceAsStream(name).use { loadCities(it) }
+    private val cities = load("cities.json")
+    private val agglos = load("agglos.json")
+    private val datasets = mapOf(Mode.COMMUNES to Dataset(cities), Mode.AGGLOS to Dataset(agglos))
     private val today = 20_000L
     private val out = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
     private val mapsDir = System.getProperty("maps.dir")?.let(::File)
 
     /** Progression fictive : ~150 villes vues, avec un mélange de statuts. */
-    private fun save(): SaveData {
-        val progress = cities.take(150).mapIndexed { i, c ->
+    private fun fake(list: List<City>, n: Int) = list.take(n).mapIndexed { i, c ->
             c.code to when {
                 i % 7 == 3 -> CityProgress(seen = 1, wrong = 1, intervalDays = 1, dueDay = today + 1, lastDay = today, lastCorrect = false)
                 i % 11 == 5 -> CityProgress(seen = 2, correct = 1, wrong = 1, streak = 1, intervalDays = 3, dueDay = today + 2, lastDay = today - 1, lastCorrect = true)
                 else -> CityProgress(seen = 1, correct = 1, streak = 1, intervalDays = 7, dueDay = today + 5, lastDay = today - 2, lastCorrect = true)
             }
         }.toMap()
-        return SaveData(progress = progress, days = mapOf(today to DayCount(34, 27)))
-    }
 
-    private fun state(city: String, answer: Answer? = null): UiState {
-        val c = cities.first { it.name == city }
-        return UiState(cities, byCode, save(), c, answer, today)
+    private fun save(mode: Mode) = SaveData(
+        progress = fake(cities, 150), days = mapOf(today to DayCount(34, 27)), mode = mode,
+        agglo = ModeData(fake(agglos, 60), SaveData.CHARTRES_UU, mapOf(today to DayCount(12, 9))),
+    )
+
+    private fun state(city: String, answer: Answer? = null, mode: Mode = Mode.COMMUNES): UiState {
+        val c = datasets.getValue(mode).cities.first { it.name == city }
+        return UiState(datasets, save(mode), c, answer, today)
     }
 
     private fun mapBackground(name: String): @androidx.compose.runtime.Composable () -> Unit {
@@ -134,5 +142,21 @@ class ScreenshotTest {
         rule.onNodeWithText("Changer d'objectif").performClick()
         rule.waitForIdle()
         capture("5_objectif", dialog = true)
+    }
+
+    @Test fun aggloQuestion() {
+        show(state("Lyon", mode = Mode.AGGLOS), Tab.PLAY, "france_agglos")
+        capture("6_agglo_question")
+    }
+
+    @Test fun aggloAnswer() {
+        val c = agglos.first { it.name == "Lyon" }
+        show(state("Lyon", Answer(45.62, 4.70, false, c.distanceKm(45.62, 4.70)), Mode.AGGLOS), Tab.PLAY, "agglo_answer")
+        capture("7_agglo_reponse")
+    }
+
+    @Test fun aggloStats() {
+        show(state("Lyon", mode = Mode.AGGLOS), Tab.STATS, "france_agglos")
+        capture("8_agglo_stats")
     }
 }

@@ -8,21 +8,55 @@ import java.io.File
 @Serializable
 data class DayCount(val answered: Int = 0, val correct: Int = 0)
 
-/** Tout ce que l'appli conserve d'une session à l'autre. */
+/** Ce qui est révisé : les communes seules, ou les agglomérations (unités urbaines INSEE). */
+enum class Mode(val label: String, val asset: String, val unit: String) {
+    COMMUNES("Communes", "cities.json", "villes"),
+    AGGLOS("Agglomérations", "agglos.json", "agglomérations"),
+}
+
+/** Progression propre à un mode. */
 @Serializable
-data class SaveData(
+data class ModeData(
     val progress: Map<String, CityProgress> = emptyMap(),
-    /** Code INSEE de la ville objectif (Chartres par défaut). */
-    val goalCode: String = CHARTRES,
+    /** Code de la ville objectif. */
+    val goalCode: String,
     /** Réponses par jour (epoch day). */
     val days: Map<Long, DayCount> = emptyMap(),
     /** Ville affichée et pas encore répondue, pour la retrouver au prochain lancement. */
     val currentCode: String? = null,
+)
+
+/**
+ * Tout ce que l'appli conserve d'une session à l'autre. La progression du mode communes reste
+ * à la racine (format des premières versions, pour relire les anciennes sauvegardes).
+ */
+@Serializable
+data class SaveData(
+    val progress: Map<String, CityProgress> = emptyMap(),
+    val goalCode: String = CHARTRES,
+    val days: Map<Long, DayCount> = emptyMap(),
+    val currentCode: String? = null,
     /** Option : marquer les villes maîtrisées sur la carte. */
     val showMastered: Boolean = true,
+    val mode: Mode = Mode.COMMUNES,
+    val agglo: ModeData = ModeData(goalCode = CHARTRES_UU),
 ) {
+    fun data(m: Mode): ModeData = when (m) {
+        Mode.COMMUNES -> ModeData(progress, goalCode, days, currentCode)
+        Mode.AGGLOS -> agglo
+    }
+
+    fun with(m: Mode, d: ModeData): SaveData = when (m) {
+        Mode.COMMUNES -> copy(progress = d.progress, goalCode = d.goalCode, days = d.days, currentCode = d.currentCode)
+        Mode.AGGLOS -> copy(agglo = d)
+    }
+
     companion object {
         const val CHARTRES = "28085"
+        /** Unité urbaine de Chartres. */
+        const val CHARTRES_UU = "UU28501"
+
+        fun defaultGoal(m: Mode) = if (m == Mode.AGGLOS) CHARTRES_UU else CHARTRES
     }
 }
 

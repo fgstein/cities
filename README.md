@@ -21,6 +21,20 @@ Application Android pour apprendre où se trouvent les villes de France.
 Les villes sont proposées par ordre de population municipale (INSEE), de Paris jusqu'aux communes de
 10 000 habitants (≈ 990 villes de métropole, Corse comprise).
 
+## Mode agglomérations
+
+Onglet Stats, sélecteur « Communes / Agglomérations ». En mode agglomérations, chaque question porte sur une
+**unité urbaine** INSEE 2020 (agglomération au sens du bâti continu, géographie 2026) : toutes ses communes
+comptent comme la même ville (Versailles est dans l'agglomération de Paris, Villeurbanne dans celle de Lyon).
+504 agglomérations de métropole d'au moins 10 000 habitants, classées par population totale ; l'agglomération
+de Chartres est n° 65 et sert d'objectif par défaut.
+
+Chaque mode a sa propre progression (villes maîtrisées, révisions, statistiques du jour, objectif) ; changer de
+mode ne perd rien, et « Réinitialiser » n'efface que le mode affiché. Données : `data/agglos.json`, généré par
+[`tools/build_agglos.py`](tools/build_agglos.py) à partir du fichier INSEE `UU2020_au_01-01-2026.zip`.
+
+![Agglomération](docs/screenshots/7_agglo_reponse.jpg) ![Stats agglomérations](docs/screenshots/8_agglo_stats.jpg)
+
 ## Apprentissage
 
 Répétition espacée au jour près (`app/src/main/java/com/cities/learn/Scheduler.kt`) :

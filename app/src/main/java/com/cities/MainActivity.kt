@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cities.data.Mode
 import com.cities.ui.CitiesTheme
 import com.cities.ui.Palette
 import com.cities.ui.PlayScreen
@@ -80,7 +81,7 @@ private fun App(vm: AppViewModel) {
     AppContent(
         state, tab, onTab = { tab = it },
         onSubmit = vm::submit, onGiveUp = vm::giveUp, onNext = vm::next,
-        onGoal = vm::setGoal, onReset = vm::resetProgress, onShowMastered = vm::setShowMastered,
+        onGoal = vm::setGoal, onReset = vm::resetProgress, onShowMastered = vm::setShowMastered, onMode = vm::setMode,
     )
 }
 
@@ -95,6 +96,7 @@ fun AppContent(
     onGoal: (String) -> Unit,
     onReset: () -> Unit,
     onShowMastered: (Boolean) -> Unit = {},
+    onMode: (Mode) -> Unit = {},
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(Palette.Background)) {
@@ -103,7 +105,7 @@ fun AppContent(
             PlayScreen(state, onSubmit, onGiveUp, onNext, mapOverride)
             if (tab == Tab.STATS) {
                 BackHandler { onTab(Tab.PLAY) }
-                StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered)
+                StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered, onMode = onMode)
             }
         }
         HorizontalDivider(color = Palette.Line, thickness = 0.5.dp)

@@ -18,6 +18,8 @@ private data class CityJson(
     val dep: String,
     val depName: String = "",
     val pop: Int,
+    /** Nombre de communes (agglomérations). */
+    val n: Int = 1,
     val lat: Double,
     val lon: Double,
     val polys: List<List<List<Double>>>,
@@ -35,6 +37,8 @@ class City(
     val departmentName: String,
     val population: Int,
     val rank: Int,
+    /** Nombre de communes regroupées (1 pour une commune seule). */
+    val communeCount: Int,
     val lat: Double,
     val lon: Double,
     val polygons: List<List<DoubleArray>>,
@@ -97,6 +101,6 @@ private val json = Json { ignoreUnknownKeys = true }
 fun loadCities(input: InputStream): List<City> {
     val file = json.decodeFromString<CityFile>(input.bufferedReader(Charsets.UTF_8).readText())
     return file.cities.mapIndexed { i, c ->
-        City(c.code, c.name, c.dep, c.depName, c.pop, i + 1, c.lat, c.lon, c.polys.map { p -> p.map { it.toDoubleArray() } })
+        City(c.code, c.name, c.dep, c.depName, c.pop, i + 1, c.n, c.lat, c.lon, c.polys.map { p -> p.map { it.toDoubleArray() } })
     }
 }

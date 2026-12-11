@@ -9,7 +9,15 @@ const ch = sel['Chartres'];
 let minLon=1e9,maxLon=-1e9,minLat=1e9,maxLat=-1e9;
 for (const p of ch.polys) for (const r of p) for (let i=0;i<r.length;i+=2){minLon=Math.min(minLon,r[i]);maxLon=Math.max(maxLon,r[i]);minLat=Math.min(minLat,r[i+1]);maxLat=Math.max(maxLat,r[i+1]);}
 const guess = [48.475, 1.545];
+const agg = JSON.parse(fs.readFileSync(dir + '/../../data/agglos.json')).cities;
+const lyon = agg.find(c => c.name === 'Lyon');
+const aggMastered = agg.slice(0, 60).filter((c, i) => !(i % 7 === 3) && !(i % 11 === 5) && c.name !== 'Lyon');
+const bbox = (c, g) => { let a=[g[1],g[0]], b=[g[1],g[0]]; for (const p of c.polys) for (const r of p) for (let i=0;i<r.length;i+=2){a=[Math.min(a[0],r[i]),Math.min(a[1],r[i+1])];b=[Math.max(b[0],r[i]),Math.max(b[1],r[i+1])];} return [a,b]; };
+const lyonGuess = [45.62, 4.70];
 const scenes = {
+  france_agglos: {bounds: [[-5.2,41.3],[9.65,51.15]], padding:{left:8,top:110,right:8,bottom:110}, mastered: aggMastered},
+  agglo_answer: {city: lyon, guess: lyonGuess, bounds: bbox(lyon, lyonGuess), padding:{left:80,top:200,right:80,bottom:200}, mastered: aggMastered},
+  agglo_paris: {city: agg[0], guess: [48.8584, 2.2945], bounds: bbox(agg[0], [48.8584, 2.2945]), padding:{left:20,top:150,right:20,bottom:150}},
   france: {bounds: [[-5.2,41.3],[9.65,51.15]], padding:{left:8,top:110,right:8,bottom:110}, mastered},
   paris: {center:[2.35,48.86], zoom:9.5, mastered},
   answer: {city: ch, guess, mastered, bounds: [[Math.min(minLon,guess[1]),Math.min(minLat,guess[0])],[Math.max(maxLon,guess[1]),Math.max(maxLat,guess[0])]], padding:{left:80,top:200,right:80,bottom:200}},

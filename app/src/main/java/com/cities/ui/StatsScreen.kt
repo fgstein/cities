@@ -51,6 +51,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.cities.UiState
 import com.cities.data.City
+import com.cities.data.Mode
 import com.cities.learn.CityProgress
 import com.cities.learn.Scheduler
 import com.cities.learn.Status
@@ -65,8 +66,9 @@ fun StatsScreen(
     onGoal: (String) -> Unit,
     onReset: () -> Unit,
     onShowMastered: (Boolean) -> Unit = {},
+    onMode: (Mode) -> Unit = {},
 ) {
-    val progress = state.save.progress
+    val progress = state.data.progress
     val statuses = remember(progress, state.cities) { state.cities.associate { it.code to Scheduler.status(progress[it.code]) } }
     val counts = statuses.values.groupingBy { it }.eachCount()
     var filter by rememberSaveable { mutableStateOf(Filter.TO_REVIEW) }
@@ -91,7 +93,9 @@ fun StatsScreen(
     ) {
         item {
             Text("Progression", color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+            ModeSwitch(state.mode, onMode)
+            Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tile("Maîtrisées", counts[Status.MASTERED] ?: 0, Palette.Good, Modifier.weight(1f))
                 Tile("En cours", counts[Status.LEARNING] ?: 0, Palette.Warm, Modifier.weight(1f))
@@ -136,7 +140,12 @@ fun StatsScreen(
             onDismissRequest = { confirmReset = false },
             containerColor = Palette.Surface,
             title = { Text("Tout effacer ?", color = Palette.Text) },
-            text = { Text("La progression sur toutes les villes sera perdue.", color = Palette.Muted) },
+            text = {
+                Text(
+                    "La progression du mode « ${state.mode.label} » sera perdue. L'autre mode n'est pas touché.",
+                    color = Palette.Muted,
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { confirmReset = false; onReset() }) { Text("Effacer", color = Palette.Bad) }
             },
@@ -170,11 +179,11 @@ private fun Tile(label: String, value: Int, color: Color, modifier: Modifier) {
 
 @Composable
 private fun TodayCard(state: UiState) {
-    val day = state.save.days[state.today]
+    val day = state.data.days[state.today]
     val answered = day?.answered ?: 0
     val correct = day?.correct ?: 0
-    val due = Scheduler.dueCount(state.save.progress, state.today)
-    val seen = state.save.progress.values.count { it.seen > 0 }
+    val due = Scheduler.dueCount(state.data.progress, state.today)
+    val seen = state.data.progress.values.count { it.seen > 0 }
     Card {
         Column {
             Text("Aujourd'hui", color = Palette.Muted, fontSize = 12.sp)
@@ -186,7 +195,7 @@ private fun TodayCard(state: UiState) {
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "${formatInt(seen)} villes vues sur ${formatInt(state.cities.size)}",
+                "${formatInt(seen)} ${state.mode.unit} vues sur ${formatInt(state.cities.size)}",
                 color = Palette.Muted, fontSize = 12.sp,
             )
         }
@@ -225,7 +234,7 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
             Bar(mastered.toFloat() / scope.size, seen.toFloat() / scope.size)
             Spacer(Modifier.height(8.dp))
             Text(
-                "${formatInt(mastered)} maîtrisées · ${formatInt(seen)} vues · ${formatInt(scope.size)} villes",
+                "${formatInt(mastered)} maîtrisées · ${formatInt(seen)} vues · ${formatInt(scope.size)} ${state.mode.unit}",
                 color = Palette.Muted, fontSize = 12.sp,
             )
             Spacer(Modifier.height(4.dp))
@@ -244,6 +253,27 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
                 TextButton(onClick = onChange, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                     Text("Changer d'objectif", color = Palette.Accent, fontSize = 13.sp)
                 }
+            }
+        }
+    }
+}
+
+/** Sélecteur segmenté Communes / Agglomérations. */
+@Composable
+private fun ModeSwitch(mode: Mode, onMode: (Mode) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Surface).padding(3.dp),
+    ) {
+        Mode.entries.forEach { m ->
+            val on = m == mode
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                    .then(if (on) Modifier.background(Palette.SurfaceHigh) else Modifier)
+                    .clickable { onMode(m) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(m.label, color = if (on) Palette.Text else Palette.Muted, fontSize = 14.sp)
             }
         }
     }
@@ -367,7 +397,7 @@ private fun GoalPicker(state: UiState, onPick: (String) -> Unit, onDismiss: () -
                 Spacer(Modifier.height(6.dp))
                 LazyColumn(Modifier.weight(1f), state = listState) {
                     items(list, key = { it.code }) { c ->
-                        val current = c.code == state.save.goalCode
+                        val current = c.code == state.data.goalCode
                         Row(
                             Modifier.fillMaxWidth().clickable { onPick(c.code) }.padding(vertical = 10.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
