@@ -144,6 +144,14 @@ class ScreenshotTest {
         capture("5_objectif", dialog = true)
     }
 
+    @Test fun reviewSession() {
+        val base = state("Toulouse")
+        val missed = cities.filter { com.cities.learn.Scheduler.status(base.data.progress[it.code]) == com.cities.learn.Status.TO_REVIEW }
+        val st = base.copy(save = base.save.copy(reviewQueue = missed.drop(1).map { it.code }, reviewTotal = missed.size))
+        show(st, Tab.PLAY, "france")
+        capture("9_revision_ratees")
+    }
+
     @Test fun aggloQuestion() {
         show(state("Lyon", mode = Mode.AGGLOS), Tab.PLAY, "france_agglos")
         capture("6_agglo_question")

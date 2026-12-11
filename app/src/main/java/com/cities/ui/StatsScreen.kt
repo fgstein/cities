@@ -67,6 +67,7 @@ fun StatsScreen(
     onReset: () -> Unit,
     onShowMastered: (Boolean) -> Unit = {},
     onMode: (Mode) -> Unit = {},
+    onReviewMissed: () -> Unit = {},
 ) {
     val progress = state.data.progress
     val statuses = remember(progress, state.cities) { state.cities.associate { it.code to Scheduler.status(progress[it.code]) } }
@@ -101,6 +102,7 @@ fun StatsScreen(
                 Tile("En cours", counts[Status.LEARNING] ?: 0, Palette.Warm, Modifier.weight(1f))
                 Tile("À réviser", counts[Status.TO_REVIEW] ?: 0, Palette.Bad, Modifier.weight(1f))
             }
+            ReviewMissedButton(state, counts[Status.TO_REVIEW] ?: 0, onReviewMissed)
             Spacer(Modifier.height(10.dp))
             TodayCard(state)
             Spacer(Modifier.height(10.dp))
@@ -254,6 +256,31 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
                     Text("Changer d'objectif", color = Palette.Accent, fontSize = 13.sp)
                 }
             }
+        }
+    }
+}
+
+/** Relance toutes les villes ratées (même vues aujourd'hui) ; les villes réussies ne reviennent pas. */
+@Composable
+private fun ReviewMissedButton(state: UiState, missed: Int, onClick: () -> Unit) {
+    if (missed == 0 && !state.reviewing) return
+    Spacer(Modifier.height(8.dp))
+    val label = if (state.reviewing) {
+        val left = state.data.reviewQueue.size
+        "Série de révision en cours · ${if (left == 0) "dernière" else "$left restante${if (left > 1) "s" else ""}"}"
+    } else {
+        "Revoir les $missed ${if (missed > 1) state.mode.unit else state.mode.unit.removeSuffix("s")} ratée${if (missed > 1) "s" else ""}"
+    }
+    Surface(
+        onClick = onClick,
+        enabled = !state.reviewing,
+        shape = RoundedCornerShape(12.dp),
+        color = Palette.Surface,
+        modifier = Modifier.fillMaxWidth().border(0.5.dp, Palette.Bad.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = if (state.reviewing) Palette.Muted else Palette.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            if (!state.reviewing) Text("→", color = Palette.Bad, fontSize = 16.sp)
         }
     }
 }

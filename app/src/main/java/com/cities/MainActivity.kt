@@ -82,6 +82,7 @@ private fun App(vm: AppViewModel) {
         state, tab, onTab = { tab = it },
         onSubmit = vm::submit, onGiveUp = vm::giveUp, onNext = vm::next,
         onGoal = vm::setGoal, onReset = vm::resetProgress, onShowMastered = vm::setShowMastered, onMode = vm::setMode,
+        onReviewMissed = { vm.startReview(); tab = Tab.PLAY }, onStopReview = vm::stopReview,
     )
 }
 
@@ -97,15 +98,19 @@ fun AppContent(
     onReset: () -> Unit,
     onShowMastered: (Boolean) -> Unit = {},
     onMode: (Mode) -> Unit = {},
+    onReviewMissed: () -> Unit = {},
+    onStopReview: () -> Unit = {},
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(Palette.Background)) {
         // La carte reste composée sous l'onglet Stats : on retrouve la vue telle qu'on l'a laissée.
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            PlayScreen(state, onSubmit, onGiveUp, onNext, mapOverride)
+            PlayScreen(state, onSubmit, onGiveUp, onNext, onStopReview, mapOverride)
             if (tab == Tab.STATS) {
                 BackHandler { onTab(Tab.PLAY) }
-                StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered, onMode = onMode)
+                StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered, onMode = onMode,
+                    onReviewMissed = onReviewMissed,
+                )
             }
         }
         HorizontalDivider(color = Palette.Line, thickness = 0.5.dp)

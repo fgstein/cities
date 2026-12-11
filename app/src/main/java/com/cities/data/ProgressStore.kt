@@ -24,6 +24,9 @@ data class ModeData(
     val days: Map<Long, DayCount> = emptyMap(),
     /** Ville affichée et pas encore répondue, pour la retrouver au prochain lancement. */
     val currentCode: String? = null,
+    /** Série « revoir les villes ratées » en cours : villes restantes, et taille de la série. */
+    val reviewQueue: List<String> = emptyList(),
+    val reviewTotal: Int = 0,
 )
 
 /**
@@ -36,18 +39,23 @@ data class SaveData(
     val goalCode: String = CHARTRES,
     val days: Map<Long, DayCount> = emptyMap(),
     val currentCode: String? = null,
+    val reviewQueue: List<String> = emptyList(),
+    val reviewTotal: Int = 0,
     /** Option : marquer les villes maîtrisées sur la carte. */
     val showMastered: Boolean = true,
     val mode: Mode = Mode.COMMUNES,
     val agglo: ModeData = ModeData(goalCode = CHARTRES_UU),
 ) {
     fun data(m: Mode): ModeData = when (m) {
-        Mode.COMMUNES -> ModeData(progress, goalCode, days, currentCode)
+        Mode.COMMUNES -> ModeData(progress, goalCode, days, currentCode, reviewQueue, reviewTotal)
         Mode.AGGLOS -> agglo
     }
 
     fun with(m: Mode, d: ModeData): SaveData = when (m) {
-        Mode.COMMUNES -> copy(progress = d.progress, goalCode = d.goalCode, days = d.days, currentCode = d.currentCode)
+        Mode.COMMUNES -> copy(
+            progress = d.progress, goalCode = d.goalCode, days = d.days, currentCode = d.currentCode,
+            reviewQueue = d.reviewQueue, reviewTotal = d.reviewTotal,
+        )
         Mode.AGGLOS -> copy(agglo = d)
     }
 

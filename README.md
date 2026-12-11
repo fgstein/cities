@@ -51,6 +51,15 @@ Ordre de proposition : villes à réviser dues, puis révisions dues, puis la vi
 puis (s'il n'y a plus rien) de l'avance sur les révisions. Une ville déjà vue dans la journée n'est jamais
 reproposée le même jour.
 
+### Revoir les villes ratées
+
+Bouton « Revoir les N villes ratées » (onglet Stats, sous les compteurs) : lance une série qui repasse une fois
+chaque ville « à réviser », dans l'ordre de population, **même si elle a déjà été vue aujourd'hui** (exception
+voulue à la règle du jour). Les villes réussies ne sont pas reproposées. Les réponses comptent normalement :
+retrouvée, la ville passe « en cours » ; ratée à nouveau, elle reste « à réviser ». Le bandeau affiche
+l'avancement (« Villes ratées · 3 / 21 ») et un lien « Arrêter ». La série survit à la fermeture de l'appli ;
+à la fin, le rythme normal reprend.
+
 ## Statistiques
 
 Onglet « Stats » : villes maîtrisées / en cours / à réviser, activité du jour, liste filtrable des villes,

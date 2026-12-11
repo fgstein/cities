@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +75,7 @@ fun PlayScreen(
     onSubmit: (Double, Double) -> Unit,
     onGiveUp: (Double, Double) -> Unit,
     onNext: () -> Unit,
+    onStopReview: () -> Unit = {},
     /** Pour les tests : remplace la carte MapLibre (code natif, absent hors appareil). */
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
@@ -140,7 +142,7 @@ fun PlayScreen(
             modifier = Modifier.align(Alignment.Center),
         ) { Reticle() }
 
-        Banner(state, Modifier.align(Alignment.TopCenter))
+        Banner(state, Modifier.align(Alignment.TopCenter), onStopReview)
 
         fun target(): LatLng? = handle?.centerLatLng()
 
@@ -168,7 +170,7 @@ fun PlayScreen(
 }
 
 @Composable
-private fun Banner(state: UiState, modifier: Modifier) {
+private fun Banner(state: UiState, modifier: Modifier, onStopReview: () -> Unit) {
     val city = state.current
     Surface(
         modifier = modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth(),
@@ -189,6 +191,7 @@ private fun Banner(state: UiState, modifier: Modifier) {
                     )
                 }
                 else -> {
+                    if (state.reviewing) ReviewLine(state, onStopReview)
                     if (state.mode == Mode.AGGLOS) {
                         Text("Agglomération", color = Palette.Muted, fontSize = 11.sp, letterSpacing = 1.sp)
                     }
@@ -207,6 +210,25 @@ private fun Banner(state: UiState, modifier: Modifier) {
                 }
             }
         }
+    }
+}
+
+/** Série « villes ratées » : avancement et lien pour l'arrêter. */
+@Composable
+private fun ReviewLine(state: UiState, onStop: () -> Unit) {
+    val total = state.data.reviewTotal
+    val position = (total - state.data.reviewQueue.size).coerceIn(1, total)
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.Bad))
+        Spacer(Modifier.width(7.dp))
+        Text("Villes ratées · $position / $total", color = Palette.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(
+            "Arrêter", color = Palette.Accent, fontSize = 12.sp,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onStop).padding(horizontal = 6.dp, vertical = 3.dp),
+        )
     }
 }
 

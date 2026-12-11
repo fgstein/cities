@@ -11,6 +11,7 @@ import com.cities.data.ProgressStore
 import com.cities.data.SaveData
 import com.cities.data.loadCities
 import com.cities.learn.Scheduler
+import com.cities.learn.Status
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,8 @@ data class UiState(
     val data: ModeData get() = save.data(mode)
     val loaded: Boolean get() = cities.isNotEmpty()
     val goal: City? get() = byCode[data.goalCode]
+    /** Série de révision en cours : la ville affichée en fait partie tant que [ModeData.reviewTotal] > 0. */
+    val reviewing: Boolean get() = data.reviewTotal > 0
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -66,10 +69,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Reprend la ville en attente du mode actif, ou en choisit une nouvelle. */
     private fun resume(s: UiState, today: Long): UiState {
-        val d = s.data
-        val current = d.currentCode?.let { s.byCode[it] }
-            ?.takeIf { d.progress[it.code]?.lastDay != today }
-            ?: pickNext(s, d, today, null)
+        var d = s.data
+        val pending = d.currentCode?.let { s.byCode[it] }
+            ?.takeIf { d.reviewTotal > 0 || d.progress[it.code]?.lastDay != today }
+        val current = pending ?: run {
+            // Série de révision interrompue entre deux villes : on la reprend.
+            val queued = d.reviewQueue.firstNotNullOfOrNull { s.byCode[it] }
+            if (queued != null) {
+                d = d.copy(reviewQueue = d.reviewQueue.dropWhile { it != queued.code }.drop(1))
+                queued
+            } else {
+                d = d.copy(reviewQueue = emptyList(), reviewTotal = 0)
+                pickNext(s, d, today, null)
+            }
+        }
         return s.copy(save = s.save.with(s.mode, d.copy(currentCode = current?.code)), current = current, answer = null, today = today)
     }
 
@@ -106,8 +119,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun next() {
         val s = _state.value
         val today = LocalDate.now().toEpochDay()
-        val current = pickNext(s, s.data, today, s.current?.code)
-        val save = s.save.with(s.mode, s.data.copy(currentCode = current?.code))
+        val d = s.data
+        val queued = d.reviewQueue.firstNotNullOfOrNull { s.byCode[it] }
+        val nd = if (queued != null) {
+            d.copy(currentCode = queued.code, reviewQueue = d.reviewQueue.dropWhile { it != queued.code }.drop(1))
+        } else {
+            // Fin de série (ou pas de série) : retour au rythme normal.
+            d.copy(currentCode = pickNext(s, d, today, s.current?.code)?.code, reviewQueue = emptyList(), reviewTotal = 0)
+        }
+        val save = s.save.with(s.mode, nd)
+        _state.value = s.copy(current = nd.currentCode?.let { s.byCode[it] }, answer = null, save = save, today = today)
+        persist(save)
+    }
+
+    /**
+     * Relance une série avec toutes les villes ratées (statut « à réviser »), même déjà vues
+     * aujourd'hui, dans l'ordre de population. Les villes réussies ne sont pas reproposées.
+     */
+    fun startReview() {
+        val s = _state.value
+        val missed = s.cities.filter { Scheduler.status(s.data.progress[it.code]) == Status.TO_REVIEW }.map { it.code }
+        if (missed.isEmpty()) return
+        val today = LocalDate.now().toEpochDay()
+        val nd = s.data.copy(currentCode = missed.first(), reviewQueue = missed.drop(1), reviewTotal = missed.size)
+        val save = s.save.with(s.mode, nd)
+        _state.value = s.copy(current = s.byCode[missed.first()], answer = null, save = save, today = today)
+        persist(save)
+    }
+
+    /** Abandonne la série en cours et reprend le rythme normal. */
+    fun stopReview() {
+        val s = _state.value
+        val today = LocalDate.now().toEpochDay()
+        val d = s.data.copy(reviewQueue = emptyList(), reviewTotal = 0)
+        val current = pickNext(s, d, today, null)
+        val save = s.save.with(s.mode, d.copy(currentCode = current?.code))
         _state.value = s.copy(current = current, answer = null, save = save, today = today)
         persist(save)
     }
