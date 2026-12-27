@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -43,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,13 +55,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.cities.UiState
 import com.cities.data.City
+import com.cities.data.Kind
 import com.cities.data.Mode
 import com.cities.learn.CityProgress
 import com.cities.learn.Scheduler
 import com.cities.learn.Status
 
 private enum class Filter(val label: String) {
-    TO_REVIEW("À réviser"), LEARNING("En cours"), MASTERED("Maîtrisées"), ALL("Vues")
+    TO_REVIEW("À réviser"), LEARNING("En cours"), MASTERED("Maîtrisés"), ALL("Vus")
 }
 
 @Composable
@@ -68,6 +73,8 @@ fun StatsScreen(
     onShowMastered: (Boolean) -> Unit = {},
     onMode: (Mode) -> Unit = {},
     onReviewMissed: () -> Unit = {},
+    onGeoKind: (Kind, Boolean) -> Unit = { _, _ -> },
+    onMixSource: (Mode, Boolean) -> Unit = { _, _ -> },
 ) {
     val progress = state.data.progress
     val statuses = remember(progress, state.cities) { state.cities.associate { it.code to Scheduler.status(progress[it.code]) } }
@@ -97,8 +104,16 @@ fun StatsScreen(
             Spacer(Modifier.height(12.dp))
             ModeSwitch(state.mode, onMode)
             Spacer(Modifier.height(12.dp))
+            if (state.mode == Mode.MIX) {
+                ChoiceCard("Sources du mélange", Mode.sources, { it.label }, { it in state.save.mixSources }, onMixSource)
+                Spacer(Modifier.height(12.dp))
+            }
+            if (state.mode == Mode.GEO || (state.mode == Mode.MIX && Mode.GEO in state.save.mixSources)) {
+                ChoiceCard("Catégories de géographie physique", Kind.entries, { it.label }, { it !in state.save.geoHidden }, onGeoKind)
+                Spacer(Modifier.height(12.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Maîtrisées", counts[Status.MASTERED] ?: 0, Palette.Good, Modifier.weight(1f))
+                Tile(if (state.mode.feminine) "Maîtrisées" else "Maîtrisés", counts[Status.MASTERED] ?: 0, Palette.Good, Modifier.weight(1f))
                 Tile("En cours", counts[Status.LEARNING] ?: 0, Palette.Warm, Modifier.weight(1f))
                 Tile("À réviser", counts[Status.TO_REVIEW] ?: 0, Palette.Bad, Modifier.weight(1f))
             }
@@ -116,25 +131,29 @@ fun StatsScreen(
         if (listed.isEmpty()) {
             item {
                 Text(
-                    "Aucune ville ici pour l'instant.",
+                    "Rien ici pour l'instant.",
                     color = Palette.Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp),
                 )
             }
         }
         items(listed, key = { it.code }) { c ->
-            CityRow(c, progress[c.code], state.today)
+            CityRow(c, progress[c.code], state.today, showType = state.mode == Mode.MIX)
             HorizontalDivider(color = Palette.Line, thickness = 0.5.dp)
         }
         item {
             Spacer(Modifier.height(28.dp))
-            TextButton(onClick = { confirmReset = true }) {
+            if (state.mode == Mode.MIX) {
+                Text("La progression du mélange est celle des modes cochés.", color = Palette.Muted, fontSize = 12.sp)
+            } else TextButton(onClick = { confirmReset = true }) {
                 Text("Réinitialiser la progression", color = Palette.Muted, fontSize = 13.sp)
             }
             Spacer(Modifier.height(12.dp))
         }
     }
 
-    if (pickGoal) {
+    if (pickGoal && state.mode == Mode.GEO) {
+        LevelPicker(state, onPick = { onGoal("N$it"); pickGoal = false }, onDismiss = { pickGoal = false })
+    } else if (pickGoal && state.mode != Mode.MIX) {
         GoalPicker(state, onPick = { onGoal(it); pickGoal = false }, onDismiss = { pickGoal = false })
     }
     if (confirmReset) {
@@ -144,7 +163,7 @@ fun StatsScreen(
             title = { Text("Tout effacer ?", color = Palette.Text) },
             text = {
                 Text(
-                    "La progression du mode « ${state.mode.label} » sera perdue. L'autre mode n'est pas touché.",
+                    "La progression du mode « ${state.mode.label} » sera perdue. Les autres modes ne sont pas touchés.",
                     color = Palette.Muted,
                 )
             },
@@ -184,8 +203,9 @@ private fun TodayCard(state: UiState) {
     val day = state.data.days[state.today]
     val answered = day?.answered ?: 0
     val correct = day?.correct ?: 0
-    val due = Scheduler.dueCount(state.data.progress, state.today)
-    val seen = state.data.progress.values.count { it.seen > 0 }
+    val progress = state.data.progress.filterKeys { it in state.byCode } // sans les catégories décochées
+    val due = Scheduler.dueCount(progress, state.today)
+    val seen = progress.values.count { it.seen > 0 }
     Card {
         Column {
             Text("Aujourd'hui", color = Palette.Muted, fontSize = 12.sp)
@@ -197,7 +217,7 @@ private fun TodayCard(state: UiState) {
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "${formatInt(seen)} ${state.mode.unit} vues sur ${formatInt(state.cities.size)}",
+                "${formatInt(seen)} ${state.mode.unit} ${if (state.mode.feminine) "vues" else "vus"} sur ${formatInt(state.cities.size)}",
                 color = Palette.Muted, fontSize = 12.sp,
             )
         }
@@ -214,8 +234,13 @@ private fun Metric(label: String, value: String, modifier: Modifier) {
 
 @Composable
 private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: () -> Unit) {
-    val goal = state.goal ?: return
-    val scope = state.cities.take(goal.rank)
+    val scope = remember(state.cities, state.save) { state.goalScope() }
+    if (scope.isEmpty()) return
+    val title = when (state.mode) {
+        Mode.MIX -> "Objectifs réunis des sources"
+        Mode.GEO -> LEVELS[state.goalLevel - 1]
+        else -> state.goal?.let { "Jusqu'à ${it.name} (n° ${it.rank})" }.orEmpty()
+    }
     val mastered = scope.count { statuses[it.code] == Status.MASTERED }
     val seen = scope.count { statuses[it.code] != Status.NEW }
     val pct = if (scope.isEmpty()) 0 else mastered * 100 / scope.size
@@ -226,7 +251,7 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
                 Column(Modifier.weight(1f)) {
                     Text("Objectif", color = Palette.Muted, fontSize = 12.sp)
                     Text(
-                        "Jusqu'à ${goal.name} (n° ${goal.rank})",
+                        title,
                         color = Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -236,13 +261,14 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
             Bar(mastered.toFloat() / scope.size, seen.toFloat() / scope.size)
             Spacer(Modifier.height(8.dp))
             Text(
-                "${formatInt(mastered)} maîtrisées · ${formatInt(seen)} vues · ${formatInt(scope.size)} ${state.mode.unit}",
+                "${formatInt(mastered)} ${if (state.mode.feminine) "maîtrisées" else "maîtrisés"} · " +
+                    "${formatInt(seen)} ${if (state.mode.feminine) "vues" else "vus"} · ${formatInt(scope.size)} ${state.mode.unit}",
                 color = Palette.Muted, fontSize = 12.sp,
             )
             Spacer(Modifier.height(4.dp))
             if (reached) {
                 Text("Objectif atteint.", color = Palette.Good, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-                Surface(
+                if (state.mode != Mode.MIX) Surface(
                     onClick = onChange, shape = RoundedCornerShape(10.dp), color = Palette.Accent,
                     modifier = Modifier.padding(top = 10.dp),
                 ) {
@@ -251,7 +277,7 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     )
                 }
-            } else {
+            } else if (state.mode != Mode.MIX) {
                 TextButton(onClick = onChange, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                     Text("Changer d'objectif", color = Palette.Accent, fontSize = 13.sp)
                 }
@@ -269,7 +295,8 @@ private fun ReviewMissedButton(state: UiState, missed: Int, onClick: () -> Unit)
         val left = state.data.reviewQueue.size
         "Série de révision en cours · ${if (left == 0) "dernière" else "$left restante${if (left > 1) "s" else ""}"}"
     } else {
-        "Revoir les $missed ${if (missed > 1) state.mode.unit else state.mode.unit.removeSuffix("s")} ratée${if (missed > 1) "s" else ""}"
+        "Revoir les $missed ${if (missed > 1) state.mode.unit else state.mode.unit.removeSuffix("s")} " +
+            "raté${if (state.mode.feminine) "e" else ""}${if (missed > 1) "s" else ""}"
     }
     Surface(
         onClick = onClick,
@@ -285,22 +312,81 @@ private fun ReviewMissedButton(state: UiState, missed: Int, onClick: () -> Unit)
     }
 }
 
-/** Sélecteur segmenté Communes / Agglomérations. */
+/** Noms des niveaux d'objectif en géographie physique. */
+private val LEVELS = listOf("Grands noms", "Grands noms et intermédiaires", "Tous les éléments")
+
+/** Cases à cocher présentées en pastilles ; la dernière cochée ne peut pas être décochée. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChoiceCard(title: String, options: List<T>, label: (T) -> String, checked: (T) -> Boolean, onChange: (T, Boolean) -> Unit) {
+    Card {
+        Column {
+            Text(title, color = Palette.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                options.forEach { o ->
+                    val on = checked(o)
+                    Text(
+                        (if (on) "✓ " else "") + label(o),
+                        color = if (on) Palette.Text else Palette.Muted, fontSize = 13.sp, maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .then(
+                                if (on) Modifier.background(Palette.Accent.copy(alpha = 0.28f))
+                                else Modifier.border(0.5.dp, Palette.Line, RoundedCornerShape(50))
+                            )
+                            .toggleable(value = on, role = Role.Checkbox) { onChange(o, it) }
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Choix de l'objectif en géographie physique : un niveau d'importance. */
+@Composable
+private fun LevelPicker(state: UiState, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Palette.Surface,
+        title = { Text("Nouvel objectif", color = Palette.Text) },
+        text = {
+            Column {
+                LEVELS.forEachIndexed { i, name ->
+                    val n = state.cities.count { it.level <= i + 1 }
+                    Text(
+                        "$name ($n)",
+                        color = if (state.goalLevel == i + 1) Palette.Accent else Palette.Text, fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(i + 1) }.padding(vertical = 11.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer", color = Palette.Text) } },
+    )
+}
+
+/** Sélecteur de mode, deux par ligne. */
 @Composable
 private fun ModeSwitch(mode: Mode, onMode: (Mode) -> Unit) {
-    Row(
+    Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Surface).padding(3.dp),
     ) {
-        Mode.entries.forEach { m ->
-            val on = m == mode
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
-                    .then(if (on) Modifier.background(Palette.SurfaceHigh) else Modifier)
-                    .clickable { onMode(m) }
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(m.label, color = if (on) Palette.Text else Palette.Muted, fontSize = 14.sp)
+        Mode.entries.chunked(2).forEach { row ->
+            Row {
+                row.forEach { m ->
+                    val on = m == mode
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                            .then(if (on) Modifier.background(Palette.SurfaceHigh) else Modifier)
+                            .clickable { onMode(m) }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(m.label, color = if (on) Palette.Text else Palette.Muted, fontSize = 14.sp, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -311,8 +397,8 @@ private fun OptionsCard(showMastered: Boolean, onShowMastered: (Boolean) -> Unit
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Villes maîtrisées sur la carte", color = Palette.Text, fontSize = 15.sp)
-                Text("Repères discrets, sans nom, pour s'orienter", color = Palette.Muted, fontSize = 12.sp)
+                Text("Repères maîtrisés sur la carte", color = Palette.Text, fontSize = 15.sp)
+                Text("Marques discrètes, sans nom, pour s'orienter", color = Palette.Muted, fontSize = 12.sp)
             }
             Switch(
                 checked = showMastered,
@@ -360,12 +446,19 @@ private fun FilterRow(selected: Filter, counts: Map<Status, Int>, onSelect: (Fil
 }
 
 @Composable
-private fun CityRow(c: City, p: CityProgress?, today: Long) {
+private fun CityRow(c: City, p: CityProgress?, today: Long, showType: Boolean) {
     Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("${c.rank}", color = Palette.Muted, fontSize = 13.sp, modifier = Modifier.width(40.dp))
         Column(Modifier.weight(1f)) {
             Text(c.name, color = Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${c.departmentName} (${c.department})", color = Palette.Muted, fontSize = 12.sp, maxLines = 1)
+            Text(
+                when {
+                    c.kind != null -> "${c.type} · ${c.departmentName}"
+                    showType -> "${c.type} · ${c.departmentName} (${c.department})"
+                    else -> "${c.departmentName} (${c.department})"
+                },
+                color = Palette.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         if (p != null) {
             Column(horizontalAlignment = Alignment.End) {

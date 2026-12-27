@@ -52,7 +52,8 @@ class ScreenshotTest {
     private fun load(name: String) = javaClass.classLoader!!.getResourceAsStream(name).use { loadCities(it) }
     private val cities = load("cities.json")
     private val agglos = load("agglos.json")
-    private val datasets = mapOf(Mode.COMMUNES to Dataset(cities), Mode.AGGLOS to Dataset(agglos))
+    private val geo = load("geo.json")
+    private val datasets = mapOf(Mode.COMMUNES to Dataset(cities), Mode.AGGLOS to Dataset(agglos), Mode.GEO to Dataset(geo))
     private val today = 20_000L
     private val out = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
     private val mapsDir = System.getProperty("maps.dir")?.let(::File)
@@ -69,10 +70,11 @@ class ScreenshotTest {
     private fun save(mode: Mode) = SaveData(
         progress = fake(cities, 150), days = mapOf(today to DayCount(34, 27)), mode = mode,
         agglo = ModeData(fake(agglos, 60), SaveData.CHARTRES_UU, mapOf(today to DayCount(12, 9))),
+        geo = ModeData(fake(geo, 60), SaveData.GEO_LEVEL, mapOf(today to DayCount(15, 11))),
     )
 
     private fun state(city: String, answer: Answer? = null, mode: Mode = Mode.COMMUNES): UiState {
-        val c = datasets.getValue(mode).cities.first { it.name == city }
+        val c = UiState(datasets, save(mode)).cities.first { it.name == city }
         return UiState(datasets, save(mode), c, answer, today)
     }
 
@@ -166,5 +168,38 @@ class ScreenshotTest {
     @Test fun aggloStats() {
         show(state("Lyon", mode = Mode.AGGLOS), Tab.STATS, "france_agglos")
         capture("8_agglo_stats")
+    }
+
+    @Test fun geoAnswerRiver() {
+        val c = geo.first { it.code == "geo:river:yonne" }
+        show(state("Yonne", Answer(48.05, 2.75, false, c.distanceKm(48.05, 2.75)), Mode.GEO), Tab.PLAY, "geo_river")
+        capture("10_geo_cours_d_eau")
+    }
+
+    @Test fun geoAnswerRegion() {
+        val c = geo.first { it.name == "Champagne" }
+        show(state("Champagne", Answer(48.9, 4.6, true, c.distanceKm(48.9, 4.6)), Mode.GEO), Tab.PLAY, "geo_region")
+        capture("11_geo_region_historique")
+    }
+
+    @Test fun geoAnswerSummit() {
+        val c = geo.first { it.name == "Ballon d'Alsace" }
+        show(state("Ballon d'Alsace", Answer(47.95, 6.95, false, c.distanceKm(47.95, 6.95)), Mode.GEO), Tab.PLAY, "geo_summit")
+        capture("12_geo_sommet")
+    }
+
+    @Test fun geoStats() {
+        show(state("Yonne", mode = Mode.GEO), Tab.STATS, "france")
+        capture("13_geo_stats")
+    }
+
+    @Test fun mixStats() {
+        show(state("Yonne", mode = Mode.MIX), Tab.STATS, "france")
+        capture("14_melange_stats")
+    }
+
+    @Test fun mixQuestion() {
+        show(state("Morvan", mode = Mode.MIX), Tab.PLAY, "france_mix")
+        capture("15_melange_question")
     }
 }

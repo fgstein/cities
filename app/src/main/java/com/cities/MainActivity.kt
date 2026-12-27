@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cities.data.Kind
 import com.cities.data.Mode
 import com.cities.ui.CitiesTheme
 import com.cities.ui.Palette
@@ -83,6 +84,7 @@ private fun App(vm: AppViewModel) {
         onSubmit = vm::submit, onGiveUp = vm::giveUp, onNext = vm::next,
         onGoal = vm::setGoal, onReset = vm::resetProgress, onShowMastered = vm::setShowMastered, onMode = vm::setMode,
         onReviewMissed = { vm.startReview(); tab = Tab.PLAY }, onStopReview = vm::stopReview,
+        onGeoKind = vm::setGeoKind, onMixSource = vm::setMixSource,
     )
 }
 
@@ -100,6 +102,8 @@ fun AppContent(
     onMode: (Mode) -> Unit = {},
     onReviewMissed: () -> Unit = {},
     onStopReview: () -> Unit = {},
+    onGeoKind: (Kind, Boolean) -> Unit = { _, _ -> },
+    onMixSource: (Mode, Boolean) -> Unit = { _, _ -> },
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(Palette.Background)) {
@@ -109,7 +113,7 @@ fun AppContent(
             if (tab == Tab.STATS) {
                 BackHandler { onTab(Tab.PLAY) }
                 StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered, onMode = onMode,
-                    onReviewMissed = onReviewMissed,
+                    onReviewMissed = onReviewMissed, onGeoKind = onGeoKind, onMixSource = onMixSource,
                 )
             }
         }

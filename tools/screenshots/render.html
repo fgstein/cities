@@ -12,7 +12,17 @@ const style = {version:8, sources:{ortho:{type:"raster",
 window.render = async (scene) => {
   const map = new maplibregl.Map({container:'map', style, attributionControl:false, fadeDuration:0, preserveDrawingBuffer:true});
   await new Promise(r => map.on('load', r));
+  const pairs = r => { const pts=[]; for (let i=0;i<r.length;i+=2) pts.push([r[i],r[i+1]]); return pts; };
+  const closed = r => [...pairs(r), pairs(r)[0]];
+  const lineLayer = (id, rings, paint, minzoom=0) => {
+    map.addSource(id,{type:'geojson',data:{type:'MultiLineString',coordinates:rings}});
+    map.addLayer({id,type:'line',source:id,minzoom,paint});
+  };
   if (scene.mastered) {
+    const areas = scene.mastered.filter(c => ['REGION','MASSIF','HISTORIC'].includes(c.kind)), rivers = scene.mastered.filter(c => c.kind==='RIVER');
+    lineLayer('ma', areas.flatMap(c => c.polys.flat().map(closed)), {'line-color':'#E6DCC0','line-opacity':0.5,'line-width':1}, 5.5);
+    lineLayer('mr', rivers.flatMap(c => c.lines.map(pairs)), {'line-color':'#E6DCC0','line-opacity':0.65,'line-width':1.3});
+    scene.mastered = scene.mastered.filter(c => !areas.includes(c) && !rivers.includes(c)).map(c => ({polys: [], ...c}));
     const ringM = r => { const pts=[]; for (let i=0;i<r.length;i+=2) pts.push([r[i],r[i+1]]); pts.push(pts[0]); return pts; };
     map.addSource('m',{type:'geojson',data:{type:'FeatureCollection',features:scene.mastered.flatMap(c=>c.polys.map(p=>({type:'Feature',geometry:{type:'Polygon',coordinates:p.map(ringM)}})))}});
     map.addSource('mp',{type:'geojson',data:{type:'FeatureCollection',features:scene.mastered.map(c=>({type:'Feature',geometry:{type:'Point',coordinates:[c.lon,c.lat]}}))}});
@@ -22,12 +32,23 @@ window.render = async (scene) => {
     map.addLayer({id:'md',type:'circle',source:'mp',maxzoom:12,paint:{'circle-color':'#E6DCC0','circle-radius':['interpolate',['linear'],['zoom'],4,2.2,8,3.2,12,4],'circle-stroke-color':'#0F1012','circle-stroke-width':1,'circle-opacity':1}});
   }
   if (scene.city) {
-    const c = scene.city;
+    const c = {polys: [], lines: [], ...scene.city};
+    const point = c.lines.length === 1 && c.lines[0].length === 2;
+    const circle = [];
+    if (point) for (let i=0;i<=64;i++) { const a=2*Math.PI*i/64; circle.push(c.lon + c.tol/(111.32*Math.cos(c.lat*Math.PI/180))*Math.cos(a), c.lat + c.tol/110.57*Math.sin(a)); }
+    if (point) c.polys = [[circle]];
     const ring = r => { const pts=[]; for (let i=0;i<r.length;i+=2) pts.push([r[i],r[i+1]]); pts.push(pts[0]); return pts; };
     map.addSource('city',{type:'geojson',data:{type:'FeatureCollection',features:c.polys.map(p=>({type:'Feature',geometry:{type:'Polygon',coordinates:p.map(ring)}}))}});
     map.addSource('guess',{type:'geojson',data:{type:'Point',coordinates:[scene.guess[1],scene.guess[0]]}});
     map.addLayer({id:'f',type:'fill',source:'city',paint:{'fill-color':'#F2F0EA','fill-opacity':0.14}});
-    map.addLayer({id:'l',type:'line',source:'city',paint:{'line-color':'#F2F0EA','line-width':1.6}});
+    map.addLayer({id:'l',type:'line',source:'city',paint:{'line-color':'#F2F0EA','line-width':1.6, ...(c.approx || point ? {'line-dasharray':[3,2]} : {})}});
+    if (point) {
+      map.addSource('t',{type:'geojson',data:{type:'Point',coordinates:[c.lon,c.lat]}});
+      map.addLayer({id:'t',type:'circle',source:'t',paint:{'circle-color':'#F2F0EA','circle-radius':4}});
+    } else if (c.lines.length) {
+      lineLayer('rc', c.lines.map(pairs), {'line-color':'#0F1012','line-opacity':0.5,'line-width':5});
+      lineLayer('rl', c.lines.map(pairs), {'line-color':'#F2F0EA','line-width':2.6});
+    }
     map.addLayer({id:'g',type:'circle',source:'guess',paint:{'circle-color':'#0F1012','circle-radius':4.5,'circle-stroke-color':'#F2F0EA','circle-stroke-width':2}});
   }
   if (scene.bounds) {

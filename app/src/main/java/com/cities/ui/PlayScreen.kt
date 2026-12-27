@@ -129,10 +129,11 @@ fun PlayScreen(
             }
         }
 
-        // Villes maîtrisées (option), sauf la ville demandée pour ne pas donner la réponse.
+        // Éléments maîtrisés (option), sauf celui demandé (et son homonyme : commune et agglomération
+        // de même nom dans le mélange) pour ne pas donner la réponse.
         val mastered = remember(state.cities, state.data.progress, state.save.showMastered, city?.code) {
             if (!state.save.showMastered) emptyList()
-            else state.cities.filter { it.code != city?.code && Scheduler.status(state.data.progress[it.code]) == Status.MASTERED }
+            else state.cities.filter { it.name != city?.name && it.code != city?.code && Scheduler.status(state.data.progress[it.code]) == Status.MASTERED }
         }
         LaunchedEffect(handle, mastered) { handle?.style?.showMastered(mastered) }
 
@@ -163,7 +164,7 @@ fun PlayScreen(
                     target()?.let { onSubmit(it.latitude, it.longitude) }
                 }
             } else if (answer != null) {
-                RoundButton(Icons.AutoMirrored.Rounded.ArrowForward, "Ville suivante", 50.dp, accent = true, onClick = onNext)
+                RoundButton(Icons.AutoMirrored.Rounded.ArrowForward, "Suivant", 50.dp, accent = true, onClick = onNext)
             }
         }
     }
@@ -186,14 +187,14 @@ private fun Banner(state: UiState, modifier: Modifier, onStopReview: () -> Unit)
                 city == null -> {
                     Text("C'est tout pour aujourd'hui", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        "Toutes les villes ont déjà été vues aujourd'hui. Revenez demain.",
+                        "Tout a déjà été vu aujourd'hui. Revenez demain.",
                         color = Palette.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
                     )
                 }
                 else -> {
                     if (state.reviewing) ReviewLine(state, onStopReview)
-                    if (state.mode == Mode.AGGLOS) {
-                        Text("Agglomération", color = Palette.Muted, fontSize = 11.sp, letterSpacing = 1.sp)
+                    if (state.mode != Mode.COMMUNES) {
+                        Text(city.type, color = Palette.Muted, fontSize = 11.sp, letterSpacing = 1.sp)
                     }
                     Text(
                         city.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Medium,
@@ -201,11 +202,19 @@ private fun Banner(state: UiState, modifier: Modifier, onStopReview: () -> Unit)
                     )
                     Spacer(Modifier.height(2.dp))
                     val sub = buildString {
+                        if (city.kind != null) {
+                            // Géographie physique : l'altitude et les départements ne sont donnés qu'après la réponse.
+                            if (state.answer != null) {
+                                city.altitude?.let { append("${formatInt(it)} m · ") }
+                                append(city.departmentName)
+                            }
+                            return@buildString
+                        }
                         append("n° ${city.rank} · ${formatInt(city.population)} hab.")
                         if (city.communeCount > 1) append(" · ${city.communeCount} communes")
                         if (state.answer != null) append(" · ${city.departmentName} (${city.department})")
                     }
-                    Text(sub, color = Palette.Muted, fontSize = 13.sp)
+                    if (sub.isNotEmpty()) Text(sub, color = Palette.Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
                     state.answer?.let { ResultLine(it) }
                 }
             }
@@ -224,7 +233,7 @@ private fun ReviewLine(state: UiState, onStop: () -> Unit) {
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.Bad))
         Spacer(Modifier.width(7.dp))
-        Text("Villes ratées · $position / $total", color = Palette.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("${if (state.mode.feminine) "Villes ratées" else "Éléments ratés"} · $position / $total", color = Palette.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Text(
             "Arrêter", color = Palette.Accent, fontSize = 12.sp,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onStop).padding(horizontal = 6.dp, vertical = 3.dp),
@@ -235,9 +244,10 @@ private fun ReviewLine(state: UiState, onStop: () -> Unit) {
 @Composable
 private fun ResultLine(answer: Answer) {
     val (color, text) = when {
-        answer.correct -> Palette.Good to "Trouvée"
-        answer.gaveUp -> Palette.Bad to "Passée"
-        else -> Palette.Bad to "Manquée · à ${formatKm(answer.distanceKm)}"
+        // Juste grâce à la marge de tolérance : on indique quand même l'écart.
+        answer.correct -> Palette.Good to if (answer.distanceKm > 0) "Trouvé · à ${formatKm(answer.distanceKm)}" else "Trouvé"
+        answer.gaveUp -> Palette.Bad to "Passé"
+        else -> Palette.Bad to "Manqué · à ${formatKm(answer.distanceKm)}"
     }
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(color))
