@@ -94,10 +94,10 @@ private const val EMPTY_GEOJSON = """{"type":"FeatureCollection","features":[]}"
 private const val CONTOURS_URL = "asset://contours.geojson"
 
 /** Couleurs des tracés selon le fond : claires sur satellite, foncées sur la carte du relief. */
-private class Ink(val answer: String, val casing: String, val mastered: String, val river: String)
+private class Ink(val answer: String, val casing: String, val mastered: String, val river: String, val region: String)
 
-private val INK_SATELLITE = Ink(OUTLINE, "#0F1012", MASTERED_DOT, MASTERED_DOT)
-private val INK_RELIEF = Ink("#8C1C2B", "#FFFDF2", "#5B3F78", "#1B4F8A")
+private val INK_SATELLITE = Ink(OUTLINE, "#0F1012", MASTERED_DOT, MASTERED_DOT, REGION_LINE)
+private val INK_RELIEF = Ink("#8C1C2B", "#FFFDF2", "#5B3F78", "#1B4F8A", "#26222B")
 
 /** Affiche le fond choisi sans recharger la carte : la vue et la réponse affichée ne bougent pas. */
 fun Style.showBackground(view: MapView, tints: List<TintImage>) {
@@ -127,6 +127,9 @@ fun Style.showBackground(view: MapView, tints: List<TintImage>) {
     getLayer("mastered-casing")?.setProperties(lineColor(ink.casing))
     listOf("mastered-line", "mastered-area").forEach { getLayer(it)?.setProperties(lineColor(ink.mastered)) }
     getLayer("mastered-river")?.setProperties(lineColor(ink.river))
+    getLayer("region-casing")?.setProperties(lineColor(ink.casing))
+    getLayer("region-line")?.setProperties(lineColor(ink.region))
+    getLayer("region-hover")?.setProperties(fillColor(ink.region))
 }
 
 /** Emprise de la France métropolitaine (Corse comprise). */
@@ -149,6 +152,11 @@ private const val TARGET_SOURCE = "city-target"
 private const val OUTLINE = "#F2F0EA"
 private const val FILL = "#F2F0EA"
 
+private const val REGION_SOURCE = "regions"
+private const val REGION_HOVER = "region-hover"
+/** Jaune : distinct des courbes de niveau (rouge), des cours d'eau (bleu) et des lieux connus (sable). */
+private const val REGION_LINE = "#FFD60A"
+
 private const val MASTERED_SOURCE = "mastered"
 private const val MASTERED_POINTS = "mastered-points"
 private const val MASTERED_AREAS = "mastered-areas"
@@ -158,6 +166,21 @@ private const val MASTERED_DOT = "#E6DCC0"
 
 private fun Style.ensureLayers() {
     if (getSource(CITY_SOURCE) != null) return
+    // Découpage des régions naturelles, sous tout le reste ; visible seulement si le calque est coché.
+    addSource(GeoJsonSource(REGION_SOURCE))
+    addSource(GeoJsonSource(REGION_HOVER))
+    addLayer(FillLayer("region-hover", REGION_HOVER).withProperties(fillColor(REGION_LINE), fillOpacity(0.28f)))
+    addLayer(
+        LineLayer("region-casing", REGION_SOURCE).withProperties(
+            lineColor("#0F1012"), lineOpacity(0.55f),
+            lineWidth(interpolate(linear(), zoom(), stop(4, 2.2f), stop(9, 4.4f))),
+        )
+    )
+    addLayer(
+        LineLayer("region-line", REGION_SOURCE).withProperties(
+            lineColor(REGION_LINE), lineWidth(interpolate(linear(), zoom(), stop(4, 1f), stop(9, 2.2f))),
+        )
+    )
     // Villes maîtrisées : sous les calques de réponse. Point discret, contour fin à partir du zoom 9.
     addSource(GeoJsonSource(MASTERED_SOURCE))
     addSource(GeoJsonSource(MASTERED_POINTS))
@@ -230,6 +253,18 @@ private fun circle(lat: Double, lon: Double, km: Double): List<Point> = (0..64).
 
 private fun Style.setFeatures(source: String, geometries: List<Geometry>) {
     getSourceAs<GeoJsonSource>(source)?.setGeoJson(FeatureCollection.fromFeatures(geometries.map { Feature.fromGeometry(it) }))
+}
+
+/** Contours du découpage des régions naturelles. */
+fun Style.showRegions(regions: List<City>) {
+    ensureLayers()
+    setFeatures(REGION_SOURCE, regions.flatMap { c -> c.rings.map { LineString.fromLngLats(ring(it)) } })
+}
+
+/** Met en avant la région visée (null : aucune). */
+fun Style.showRegionHover(region: City?) {
+    ensureLayers()
+    setFeatures(REGION_HOVER, region?.polygons.orEmpty().map { p -> Polygon.fromLngLats(p.map(::ring)) })
 }
 
 /** Marque les villes maîtrisées (liste vide pour tout effacer). Aucun texte n'est ajouté. */

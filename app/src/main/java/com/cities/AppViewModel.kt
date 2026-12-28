@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cities.data.City
 import com.cities.data.Kind
+import com.cities.data.MapOverlay
 import com.cities.data.MapView
 import com.cities.data.Mode
 import com.cities.data.ModeData
@@ -46,6 +47,23 @@ data class UiState(
     val loaded: Boolean get() = datasets.isNotEmpty()
     /** Ville objectif (communes et agglomérations). */
     val goal: City? get() = datasets[mode]?.byCode?.get(data.goalCode)
+
+    /** Régions dessinées par le calque « Régions naturelles » (sans les écartées) ; vide s'il est décoché. */
+    val regions: List<City> by lazy {
+        if (MapOverlay.REGIONS !in save.mapView.overlays) emptyList()
+        else datasets[Mode.GEO]?.cities.orEmpty().filter { it.cell }.shown(Mode.GEO)
+    }
+
+    /** Région dessinée sous ce point ; la plus petite si l'une en contient une autre (Larzac et Grands Causses). */
+    fun regionAt(lat: Double, lon: Double): City? =
+        regions.filter { it.contains(lat, lon) }.minByOrNull { (it.maxLat - it.minLat) * (it.maxLon - it.minLon) }
+
+    /**
+     * Le point visé est-il juste pour [city] ? Quand le découpage est affiché, la marge de tolérance ne permet
+     * pas de désigner une région voisine : elle ne joue que hors de toute autre région.
+     */
+    fun accepts(city: City, lat: Double, lon: Double, distanceKm: Double): Boolean = city.accepts(distanceKm) &&
+        (distanceKm == 0.0 || !city.cell || regions.none { it !== city && it.contains(lat, lon) })
 
     private fun List<City>.shown(m: Mode): List<City> = save.data(m).progress.let { p -> filterNot { p[it.code]?.excluded == true } }
 
@@ -130,7 +148,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (s.answer != null) return
         val today = LocalDate.now().toEpochDay()
         val distance = city.distanceKm(lat, lon)
-        val correct = !gaveUp && city.accepts(distance)
+        val correct = !gaveUp && s.accepts(city, lat, lon, distance)
         val save = s.save.recorded(city.code, correct, today)
         _state.value = s.copy(save = save, answer = Answer(lat, lon, correct, distance, gaveUp), today = today)
         persist(save)

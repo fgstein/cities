@@ -40,6 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import com.cities.data.City
+import com.cities.map.showRegions
+import com.cities.map.showRegionHover
+import org.maplibre.android.maps.MapLibreMap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,6 +151,28 @@ fun PlayScreen(
             } else {
                 h.style.showAnswer(null, null)
                 h.map.frameFrance(framePadding, animate = true)
+            }
+        }
+
+        // Calque « Régions naturelles » : le découpage, et la région sous le viseur pendant une question sur l'une d'elles.
+        LaunchedEffect(handle, state.regions) { handle?.style?.showRegions(state.regions) }
+        val aiming = answer == null && city?.cell == true && state.regions.isNotEmpty()
+        DisposableEffect(handle, state.regions, aiming) {
+            val h = handle
+            var shown: City? = null
+            fun update() {
+                val region = h?.centerLatLng()?.let { state.regionAt(it.latitude, it.longitude) }
+                if (region !== shown) h?.style?.showRegionHover(region)
+                shown = region
+            }
+            val listener = MapLibreMap.OnCameraMoveListener(::update)
+            if (h != null && aiming) {
+                update()
+                h.map.addOnCameraMoveListener(listener)
+            }
+            onDispose {
+                h?.map?.removeOnCameraMoveListener(listener)
+                if (shown != null) h?.style?.showRegionHover(null)
             }
         }
 

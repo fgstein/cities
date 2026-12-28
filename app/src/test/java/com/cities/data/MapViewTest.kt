@@ -15,7 +15,8 @@ class MapViewTest {
 
     @Test fun everyLayerOfEachBackgroundExists() {
         val ids = Regex("\"id\":\\s*\"([^\"]+)\"").findAll(source).map { it.groupValues[1] }.toSet()
-        assertEquals(ids - "bg", MapView.allLayers)
+        // Le découpage des régions est dessiné par l'appli, à partir de geo.json.
+        assertEquals(ids - "bg", MapView.allLayers - MapOverlay.REGIONS.layers(MapBase.SATELLITE))
     }
 
     @Test fun embeddedFilesExist() {

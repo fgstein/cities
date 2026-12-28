@@ -37,6 +37,16 @@ mémorisé, séparément pour chaque fond. Aucun nom de lieu n'est affiché.
 | Courbes de niveau | en rouge, de plus en plus serrées en zoomant ; courbes IGN à partir du zoom 10,3 |
 | Cours d'eau | grands cours d'eau, puis hydrographie IGN de près |
 | Villes (points) | communes de plus de 10 000 habitants, les plus grandes d'abord |
+| Régions naturelles | découpage des 93 régions du jeu, en jaune et sans les noms |
+
+Avec le calque « Régions naturelles », une question sur l'une d'elles revient à choisir la bonne zone : celle sous le
+viseur est mise en avant, et la marge de 5 km n'accepte plus une région voisine. Les régions écartées ne sont pas dessinées.
+Le découpage réunit les régions naturelles et huit « pays » classés en régions historiques (Perche, Vexin, Valois,
+Saintonge, Aunis, Armagnac, Cambrésis, Comtat Venaissin). Il ne couvre qu'un tiers de la France : ailleurs, le jeu n'a pas
+de région naturelle. Les zones ne se recouvrent pas, sauf le Larzac et le causse Méjean,
+compris dans les Grands Causses, et le Médoc, dont la partie boisée appartient aussi aux Landes de Gascogne.
+
+![Régions naturelles](docs/screenshots/22_regions_naturelles.jpg) ![De près](docs/screenshots/23_regions_zoom.jpg)
 
 ![Menu](docs/screenshots/17_menu_calques.jpg) ![Altitudes](docs/screenshots/16_carte_relief.jpg)
 

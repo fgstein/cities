@@ -171,4 +171,42 @@ class GeoTest {
         ProgressStore(dir).save(save)
         assertEquals(save, ProgressStore(dir).load())
     }
+
+    private fun withRegions(on: Boolean) = UiState(datasets, SaveData(mode = Mode.GEO).let { if (on) it.copy(mapView = it.mapView.toggle(MapOverlay.REGIONS)) else it })
+
+    @Test fun regionsFormAPartition() {
+        assertTrue(withRegions(false).regions.isEmpty())
+        val s = withRegions(true)
+        assertEquals(geo.count { it.kind == Kind.REGION } + 8, s.regions.size)
+        assertTrue(s.regions.any { it.name == "Perche" })
+        // Aucun point dans deux régions, sauf les régions en partie contenues dans une autre.
+        val nested = setOf("Larzac", "Causse Méjean", "Médoc")
+        val cells = s.regions.filter { it.name !in nested }
+        var inside = 0
+        for (i in 0..180) for (j in 0..290) {
+            val lat = 42.0 + i * 0.05; val lon = -5.0 + j * 0.05
+            val hit = cells.filter { it.contains(lat, lon) }
+            assertTrue("$lat $lon ${hit.map { it.name }}", hit.size <= 1)
+            inside += hit.size
+        }
+        assertTrue(inside > 8000)
+        // Chaque région se désigne elle-même, y compris celles-ci.
+        s.regions.filter { it.name != "Grands Causses" }.forEach { assertEquals(it, s.regionAt(it.lat, it.lon)) }
+    }
+
+    @Test fun withThePartitionTheNeighbourIsWrong() {
+        val (off, on) = withRegions(false) to withRegions(true)
+        val sologne = geo.first { it.name == "Sologne" }
+        // Juste au nord de la Sologne, dans une région voisine, à moins de 5 km.
+        val (lat, lon) = generateSequence(47.4) { it + 0.005 }.map { it to 1.9 }.first { (a, b) -> a > 47.6 && !sologne.contains(a, b) && on.regionAt(a, b) != null }
+        val d = sologne.distanceKm(lat, lon)
+        assertTrue(d > 0 && d < 5)
+        assertTrue(off.accepts(sologne, lat, lon, d))
+        assertFalse(on.accepts(sologne, lat, lon, d))
+        assertTrue(on.accepts(sologne, sologne.lat, sologne.lon, 0.0))
+        // Hors de toute région, la marge reste ; et une région écartée n'est plus dessinée.
+        val out = on.copy(save = on.save.edited(on.regionAt(lat, lon)!!.code) { it.copy(mark = Mark.EXCLUDED) })
+        assertEquals(on.regions.size - 1, out.regions.size)
+        assertTrue(out.accepts(sologne, lat, lon, d))
+    }
 }

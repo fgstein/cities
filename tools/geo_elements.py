@@ -10,6 +10,7 @@ Sources de contour, réunies si elles sont séparées par « + » :
   osm:Nom           OpenStreetMap (Nominatim)
   foret:Nom         forêt publique de la BD TOPO     lac:Nom   plan d'eau de la BD TOPO
   xy:lon,lat …      tracé approximatif fait à la main (affiché en pointillé)
+  A & B             partie commune à A et B (prioritaire sur « + »)
   pt:lat,lon[,km]   point, avec un cercle de tolérance (5 km par défaut)
 """
 
@@ -44,15 +45,15 @@ REGIONS = [  # régions naturelles
     ("Plaine de Caen", 2, "pra:PLAINES DE CAEN*"),
     ("Causses du Quercy", 2, "pra:CAUSSES@46 + pra:CAUSSES@24 + pra:CAUSSES@19 + pra:LIMARGUE"),
     ("Entre-deux-Mers", 2, "pra:OUEST ENTRE-DEUX-MERS + pra:ENTRE-DEUX-MERS VITICOLE + pra:BENAUGE*"),
-    ("Larzac", 2, "xy:3.05,44.05 3.3,44.08 3.45,43.93 3.4,43.78 3.2,43.80 3.05,43.93"),
+    ("Larzac", 2, "pra:CAUSSES DU LARZAC + xy:3.05,44.05 3.3,44.08 3.45,43.93 3.4,43.78 3.2,43.80 3.05,43.93 & pra:GRANDS-CAUSSES"),
     ("Causse Méjean", 2, "osm:Causse Méjean"),
     ("Crau", 2, "pra:CRAU"),
     ("Garrigues", 2, "pra:GARRIGUES + pra:SOUBERGUES"),
-    ("Corbières", 2, "xy:2.35,42.85 2.45,43.12 2.75,43.17 2.95,43.05 2.98,42.88 2.7,42.8"),
+    ("Corbières", 2, "xy:2.35,42.85 2.45,43.12 2.75,43.17 2.95,43.05 2.98,42.88 2.7,42.8 + pra:CORBIERES DU ROUSSILLON"),
     ("Lauragais", 2, "pra:LAURAGAIS"),
     ("Beaujolais", 2, "pra:BEAUJOLAIS VITICOLE"),
     ("Sundgau", 2, "pra:SUNDGAU"),
-    ("Côtes de Meuse", 2, "xy:5.15,49.42 5.3,49.42 5.55,49.2 5.65,48.95 5.75,48.7 5.9,48.45 5.7,48.42 5.55,48.75 5.42,49.1"),
+    ("Côtes de Meuse", 2, "xy:5.15,49.42 5.3,49.42 5.55,49.2 5.65,48.95 5.75,48.7 5.9,48.45 5.7,48.42 5.55,48.75 5.42,49.1 & pra:BARROIS@55 + pra:COTES DE MEUSE"),
     ("Santerre", 2, "pra:SANTERRE"),
     ("Grésivaudan", 2, "pra:VALLEE DU GRESIVAUDAN"),
     ("Maurienne", 2, "pra:MAURIENNE"),
@@ -60,7 +61,7 @@ REGIONS = [  # régions naturelles
     ("Soissonnais", 3, "pra:SOISSONNAIS"),
     ("Hurepoix", 3, "pra:HUREPOIX"),
     ("Tardenois", 3, "pra:TARDENOIS + pra:TARDENOIS ET BRIE"),
-    ("Barrois", 3, "pra:BARROIS* + pra:VIGNOBLE DU BARROIS"),
+    ("Barrois", 3, "pra:BARROIS* + pra:VIGNOBLE DU BARROIS"),  # moins les Côtes de Meuse, voir CELLS_FIRST
     ("Bassigny", 3, "pra:BASSIGNY"),
     ("Vôge", 3, "pra:VOGE"),
     ("Auxois", 3, "pra:AUXOIS"),
@@ -92,7 +93,7 @@ REGIONS = [  # régions naturelles
     ("Lomagne", 3, "pra:LOMAGNE"),
     ("Chalosse", 3, "pra:CHALOSSE"),
     ("Double", 3, "pra:DOUBLE*"),
-    ("Minervois", 3, "xy:2.4,43.25 2.5,43.36 2.75,43.38 2.95,43.32 2.85,43.22 2.6,43.2"),
+    ("Minervois", 3, "pra:MINERVOIS + xy:2.4,43.25 2.5,43.36 2.75,43.38 2.95,43.32 2.85,43.22 2.6,43.2 & pra:REGION VITICOLE@11"),
     ("Cerdagne", 3, "pra:CERDAGNE"),
     ("Conflent", 3, "pra:CONFLENT"),
     ("Trièves", 3, "xy:5.55,44.9 5.7,44.95 5.8,44.85 5.75,44.72 5.6,44.72"),
@@ -204,6 +205,13 @@ HISTORIC = [  # régions historiques et culturelles ; limites approchées par le
     ("Trégor", 3, "xy:-3.85,48.6 -3.85,48.72 -3.5,48.84 -3.1,48.85 -3.1,48.62 -3.5,48.5"),
     ("Vannetais", 3, "xy:-3.5,47.75 -3.4,48.05 -2.9,48.1 -2.3,47.95 -2.2,47.65 -2.5,47.5 -3.1,47.55"),
 ]
+
+# Calque « Régions naturelles » : toutes les REGIONS, et ces « pays » classés en régions historiques.
+CELLS_EXTRA = ["Perche", "Vexin", "Valois", "Saintonge", "Aunis", "Armagnac", "Cambrésis", "Comtat Venaissin"]
+# Gardent la zone commune quand deux contours se recouvrent.
+CELLS_FIRST = ["Côtes de Meuse"]
+# Contenues, en tout ou partie, dans une autre région : dessinées par-dessus, hors du découpage.
+CELLS_NESTED = ["Larzac", "Causse Méjean", "Médoc"]
 
 # (nom, niveau[, autres noms dans la base][, (lat, lon, km) pour lever une homonymie])
 RIVERS = [

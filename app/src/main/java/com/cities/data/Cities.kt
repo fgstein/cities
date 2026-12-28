@@ -30,6 +30,7 @@ private data class CityJson(
     val tol: Double = 0.0,
     val alt: Int? = null,
     val approx: Boolean = false,
+    val cell: Boolean = false,
     val lines: List<List<Double>> = emptyList(),
 )
 
@@ -74,6 +75,8 @@ class City(
     val altitude: Int? = null,
     /** Contour tracé approximativement. */
     val approximate: Boolean = false,
+    /** Fait partie du découpage montré par le calque « Régions naturelles ». */
+    val cell: Boolean = false,
 ) {
     /** Élément ponctuel (sommet, cap) : montré par un cercle de rayon [toleranceKm]. */
     val isPoint: Boolean = polygons.isEmpty() && lines.size == 1 && lines[0].size == 2
@@ -155,7 +158,7 @@ fun loadCities(input: InputStream): List<City> {
             lines = c.lines.map { it.toDoubleArray() },
             kind = c.kind,
             type = c.type.ifEmpty { if (Mode.ofCode(c.code) == Mode.AGGLOS) "Agglomération" else "Commune" },
-            level = c.level, toleranceKm = c.tol, altitude = c.alt, approximate = c.approx,
+            level = c.level, toleranceKm = c.tol, altitude = c.alt, approximate = c.approx, cell = c.cell,
         )
     }
 }

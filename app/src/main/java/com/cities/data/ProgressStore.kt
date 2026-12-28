@@ -40,7 +40,9 @@ enum class MapOverlay(val label: String) {
     SHADING("Ombres du relief"),
     CONTOURS("Courbes de niveau"),
     RIVERS("Cours d'eau"),
-    CITIES("Villes (points)");
+    CITIES("Villes (points)"),
+    /** Découpage des régions naturelles, sans les noms : il ne reste qu'à choisir la bonne. */
+    REGIONS("Régions naturelles");
 
     fun layers(base: MapBase): Set<String> = when (this) {
         // Le masque cache l'ombrage des fonds marins ; sur les altitudes, la mer est déjà dessinée.
@@ -49,6 +51,7 @@ enum class MapOverlay(val label: String) {
         CONTOURS -> setOf("contours", "contours-mid", "contours-fine", "contours-near", "contours-ign")
         RIVERS -> setOf("hydro", "base-river")
         CITIES -> setOf("base-city-1", "base-city-2", "base-city-3", "base-city-4")
+        REGIONS -> setOf("region-hover", "region-casing", "region-line")
     }
 }
 

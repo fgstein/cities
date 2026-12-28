@@ -19,9 +19,9 @@ import unicodedata
 import urllib.parse
 import urllib.request
 
-from shapely import STRtree
+from shapely import STRtree, coverage_is_valid, coverage_simplify, set_precision
 from shapely.geometry import MultiLineString, Point, Polygon, box, shape
-from shapely.ops import linemerge, unary_union
+from shapely.ops import linemerge, polygonize, unary_union
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geo_elements as E  # noqa: E402
@@ -29,6 +29,7 @@ import geo_elements as E  # noqa: E402
 DEC = 4                       # ~10 m
 SIMPLIFY_AREA = 0.003         # ~250 m : contours indicatifs
 SIMPLIFY_LINE = 0.0015
+SIMPLIFY_CELLS = 0.006        # découpage des régions naturelles : équivaut à SIMPLIFY_AREA pour coverage_simplify
 KM = 1 / 111.0
 METRO = box(-5.6, 41.2, 9.8, 51.3)
 
@@ -103,33 +104,70 @@ class Sources:
         found.sort(key=lambda x: x[0])
         return found[0] if found and found[0][0] < 3 else None
 
-    def area(self, spec):
-        """Contour décrit par `spec` et indicateur « approximatif »."""
+    def token(self, tok):
+        """Surfaces désignées par un terme de `spec`, et indicateur « approximatif »."""
+        kind, val = tok.strip().split(":", 1)
+        hit, approx = [], kind in ("dep", "arr", "xy")
+        if kind == "pra":
+            name, _, dep = val.partition("@")
+            hit = [g for (n, d), g in self.pra
+                   if (n.startswith(name[:-1]) if name.endswith("*") else n == name) and (not dep or d == dep)]
+        elif kind == "dep":
+            hit = [self.dep[c][1] for c in val.split(",")]
+        elif kind == "arr":
+            hit = [self.arr[c] for c in val.split(",")]
+        elif kind == "com":
+            hit = [shape(self.com[c]["geometry"]).buffer(0) for c in val.split(",")]
+        elif kind == "xy":
+            hit = [Polygon([tuple(map(float, p.split(","))) for p in val.split()]).buffer(0.02).buffer(-0.01)]
+        elif kind in ("foret", "lac"):
+            hit = self.ign("foret_publique" if kind == "foret" else "plan_d_eau", val)
+        elif kind == "osm":
+            g = self.osm(val)
+            hit = [g] if g is not None else []
+        if not hit:
+            raise LookupError(tok)
+        return hit, approx
+
+    def area(self, spec, close=0.004):
+        """Contour décrit par `spec` et indicateur « approximatif » ; [close] bouche les fentes étroites."""
         parts, approx = [], False
-        for tok in spec.split(" + "):
-            kind, val = tok.strip().split(":", 1)
-            if kind == "pra":
-                name, _, dep = val.partition("@")
-                hit = [g for (n, d), g in self.pra
-                       if (n.startswith(name[:-1]) if name.endswith("*") else n == name) and (not dep or d == dep)]
-            elif kind == "dep":
-                hit, approx = [self.dep[c][1] for c in val.split(",")], True
-            elif kind == "arr":
-                hit, approx = [self.arr[c] for c in val.split(",")], True
-            elif kind == "com":
-                hit = [shape(self.com[c]["geometry"]).buffer(0) for c in val.split(",")]
-            elif kind == "xy":
-                hit, approx = [Polygon([tuple(map(float, p.split(","))) for p in val.split()]).buffer(0.02).buffer(-0.01)], True
-            elif kind in ("foret", "lac"):
-                hit = self.ign("foret_publique" if kind == "foret" else "plan_d_eau", val)
-            elif kind == "osm":
-                g = self.osm(val)
-                hit = [g] if g is not None else []
-            if not hit:
-                raise LookupError(tok)
+        for term in spec.split(" + "):
+            cut = [self.token(t) for t in term.split(" & ")]
+            approx |= any(a for _, a in cut)
+            hit = cut[0][0]
+            for other, _ in cut[1:]:
+                hit = [unary_union(hit).intersection(unary_union(other))]
             parts += hit
-        g = unary_union(parts).buffer(0.004).buffer(-0.004)
-        return g, approx
+        g = unary_union(parts)
+        return (g.buffer(close).buffer(-close) if close else g), approx
+
+
+def partition(areas):
+    """Découpage sans recouvrement ni fente : frontières communes identiques des deux côtés, même simplifiées.
+
+    `areas` : (nom, contour) ; en cas de recouvrement, le premier de la liste garde la zone.
+    """
+    lines = unary_union([set_precision(g, 1e-5).boundary for _, g in areas])
+    owned = {n: [] for n, _ in areas}
+    holes = []
+    for face in polygonize(lines):
+        p = face.representative_point()
+        n = next((n for n, g in areas if g.contains(p)), None)
+        if n:
+            owned[n].append(face)
+        else:
+            holes.append(face)
+    for h in holes:  # fentes entre voisines (moins de ~1 km de large) : à celle qui la borde le plus
+        if h.buffer(-0.005).is_empty:
+            best = max(owned, key=lambda n: sum(h.boundary.intersection(f.boundary).length for f in owned[n]))
+            owned[best].append(h)
+    names = list(owned)
+    geoms = [unary_union(owned[n]) for n in names]
+    big = [max(getattr(g, "geoms", [g]), key=lambda p: p.area).area for g in geoms]
+    geoms = [unary_union([p for p in getattr(g, "geoms", [g]) if p.area > b * 0.004]) for g, b in zip(geoms, big)]
+    assert coverage_is_valid(geoms)
+    return dict(zip(names, coverage_simplify(geoms, SIMPLIFY_CELLS)))
 
 
 def flat(coords):
@@ -183,6 +221,10 @@ def main(folder, out_path):
             seen[r[1]] = seen.get(r[1], 0) + 1
             yield seen[r[1]], total[r[1]], r
 
+    first = lambda n: n not in E.CELLS_FIRST
+    cell_specs = {n: s for n, _, s, *_ in E.REGIONS + [r for r in E.HISTORIC if r[0] in E.CELLS_EXTRA]}
+    split = partition([(n, src.area(cell_specs[n], close=0)[0]) for n in sorted(cell_specs, key=first) if n not in E.CELLS_NESTED])
+
     for kind, default, rows, tol, eps in (
         ("REGION", "Région naturelle", E.REGIONS, 5, SIMPLIFY_AREA), ("MASSIF", "Massif", E.MASSIFS, 5, SIMPLIFY_AREA),
         ("HISTORIC", "Région historique", E.HISTORIC, 5, SIMPLIFY_AREA), ("FOREST", "Forêt", E.FORESTS, 2, 0.001),
@@ -201,7 +243,10 @@ def main(folder, out_path):
                 problems.append(f"{name} : contour introuvable ({e})")
                 continue
             kw = {"approx": True} if approx else {}
-            add(kind, i, n, name, level, type_, tol, g.representative_point(), g, polys=out_polys(g, eps), **kw)
+            if name in cell_specs:
+                kw["cell"] = True
+            g = split.get(name, g)
+            add(kind, i, n, name, level, type_, tol, g.representative_point(), g, polys=out_polys(g, 0 if name in split else eps), **kw)
 
     for i, n, (name, level, *rest) in rank(E.RIVERS):
         alias = rest[0] if rest else []

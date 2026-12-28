@@ -270,6 +270,16 @@ class ScreenshotTest {
         capture("12_geo_sommet")
     }
 
+    private fun regions(map: String, name: String) {
+        val s = state("Sologne", mode = Mode.GEO)
+        show(s.copy(save = s.save.copy(mapView = s.save.mapView.toggle(MapOverlay.REGIONS))), Tab.PLAY, map)
+        capture(name)
+    }
+
+    @Test fun regionsQuestion() = regions("regions", "22_regions_naturelles")
+
+    @Test fun regionsZoomed() = regions("regions_zoom", "23_regions_zoom")
+
     @Test fun geoStats() {
         show(state("Yonne", mode = Mode.GEO), Tab.STATS, "france")
         capture("13_geo_stats")
