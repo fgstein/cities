@@ -3,8 +3,6 @@ package com.cities.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,12 +25,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,13 +53,6 @@ import com.cities.UiState
 import com.cities.data.City
 import com.cities.data.Kind
 import com.cities.data.Mode
-import com.cities.learn.CityProgress
-import com.cities.learn.Scheduler
-import com.cities.learn.Status
-
-private enum class Filter(val label: String) {
-    TO_REVIEW("À réviser"), LEARNING("En cours"), MASTERED("Maîtrisés"), ALL("Vus")
-}
 
 @Composable
 fun StatsScreen(
@@ -72,28 +61,13 @@ fun StatsScreen(
     onReset: () -> Unit,
     onShowMastered: (Boolean) -> Unit = {},
     onMode: (Mode) -> Unit = {},
-    onReviewMissed: () -> Unit = {},
+    onPutBack: () -> Unit = {},
     onGeoKind: (Kind, Boolean) -> Unit = { _, _ -> },
     onMixSource: (Mode, Boolean) -> Unit = { _, _ -> },
 ) {
-    val progress = state.data.progress
-    val statuses = remember(progress, state.cities) { state.cities.associate { it.code to Scheduler.status(progress[it.code]) } }
-    val counts = statuses.values.groupingBy { it }.eachCount()
-    var filter by rememberSaveable { mutableStateOf(Filter.TO_REVIEW) }
+    val mastered = remember(state.data, state.cities) { state.cities.count { state.data.progress[it.code]?.mastered == true } }
     var pickGoal by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-
-    val listed = remember(statuses, filter) {
-        state.cities.filter { c ->
-            val st = statuses[c.code]
-            when (filter) {
-                Filter.TO_REVIEW -> st == Status.TO_REVIEW
-                Filter.LEARNING -> st == Status.LEARNING
-                Filter.MASTERED -> st == Status.MASTERED
-                Filter.ALL -> st != Status.NEW
-            }
-        }
-    }
 
     LazyColumn(
         Modifier.fillMaxSize().background(Palette.Background).statusBarsPadding(),
@@ -113,39 +87,23 @@ fun StatsScreen(
                 Spacer(Modifier.height(12.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile(if (state.mode.feminine) "Maîtrisées" else "Maîtrisés", counts[Status.MASTERED] ?: 0, Palette.Good, Modifier.weight(1f))
-                Tile("En cours", counts[Status.LEARNING] ?: 0, Palette.Warm, Modifier.weight(1f))
-                Tile("À réviser", counts[Status.TO_REVIEW] ?: 0, Palette.Bad, Modifier.weight(1f))
+                Tile("Maîtrisés", mastered, Palette.Good, Modifier.weight(1f))
+                Tile("Non maîtrisés", state.cities.size - mastered, Palette.Bad, Modifier.weight(1f))
             }
-            ReviewMissedButton(state, counts[Status.TO_REVIEW] ?: 0, onReviewMissed)
+            PutBackButton(state.asideCount, onPutBack)
             Spacer(Modifier.height(10.dp))
             TodayCard(state)
             Spacer(Modifier.height(10.dp))
-            GoalCard(state, statuses, onChange = { pickGoal = true })
+            GoalCard(state, onChange = { pickGoal = true })
             Spacer(Modifier.height(10.dp))
             OptionsCard(state.save.showMastered, onShowMastered)
-            Spacer(Modifier.height(22.dp))
-            FilterRow(filter, counts) { filter = it }
-            Spacer(Modifier.height(6.dp))
-        }
-        if (listed.isEmpty()) {
-            item {
-                Text(
-                    "Rien ici pour l'instant.",
-                    color = Palette.Muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp),
-                )
-            }
-        }
-        items(listed, key = { it.code }) { c ->
-            CityRow(c, progress[c.code], state.today, showType = state.mode == Mode.MIX)
-            HorizontalDivider(color = Palette.Line, thickness = 0.5.dp)
         }
         item {
             Spacer(Modifier.height(28.dp))
             if (state.mode == Mode.MIX) {
                 Text("La progression du mélange est celle des modes cochés.", color = Palette.Muted, fontSize = 12.sp)
             } else TextButton(onClick = { confirmReset = true }) {
-                Text("Réinitialiser la progression", color = Palette.Muted, fontSize = 13.sp)
+                Text("Tout réinitialiser…", color = Palette.Muted, fontSize = 13.sp)
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -163,7 +121,7 @@ fun StatsScreen(
             title = { Text("Tout effacer ?", color = Palette.Text) },
             text = {
                 Text(
-                    "La progression du mode « ${state.mode.label} » sera perdue. Les autres modes ne sont pas touchés.",
+                    "Toute la progression du mode « ${state.mode.label} » sera perdue, lieux maîtrisés compris. Les autres modes ne sont pas touchés.",
                     color = Palette.Muted,
                 )
             },
@@ -204,7 +162,6 @@ private fun TodayCard(state: UiState) {
     val answered = day?.answered ?: 0
     val correct = day?.correct ?: 0
     val progress = state.data.progress.filterKeys { it in state.byCode } // sans les catégories décochées
-    val due = Scheduler.dueCount(progress, state.today)
     val seen = progress.values.count { it.seen > 0 }
     Card {
         Column {
@@ -213,7 +170,6 @@ private fun TodayCard(state: UiState) {
             Row(Modifier.fillMaxWidth()) {
                 Metric("Réponses", formatInt(answered), Modifier.weight(1f))
                 Metric("Justes", if (answered == 0) "–" else "${correct * 100 / answered} %", Modifier.weight(1f))
-                Metric("Révisions dues", formatInt(due), Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Text(
@@ -233,7 +189,7 @@ private fun Metric(label: String, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: () -> Unit) {
+private fun GoalCard(state: UiState, onChange: () -> Unit) {
     val scope = remember(state.cities, state.save) { state.goalScope() }
     if (scope.isEmpty()) return
     val title = when (state.mode) {
@@ -241,8 +197,8 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
         Mode.GEO -> LEVELS[state.goalLevel - 1]
         else -> state.goal?.let { "Jusqu'à ${it.name} (n° ${it.rank})" }.orEmpty()
     }
-    val mastered = scope.count { statuses[it.code] == Status.MASTERED }
-    val seen = scope.count { statuses[it.code] != Status.NEW }
+    val mastered = scope.count { state.data.progress[it.code]?.mastered == true }
+    val seen = scope.count { (state.data.progress[it.code]?.seen ?: 0) > 0 }
     val pct = if (scope.isEmpty()) 0 else mastered * 100 / scope.size
     val reached = mastered == scope.size
     Card {
@@ -286,28 +242,24 @@ private fun GoalCard(state: UiState, statuses: Map<String, Status>, onChange: ()
     }
 }
 
-/** Relance toutes les villes ratées (même vues aujourd'hui) ; les villes réussies ne reviennent pas. */
+/** Remet en jeu les lieux ratés, mis de côté ; les maîtrisés ne reviennent pas. */
 @Composable
-private fun ReviewMissedButton(state: UiState, missed: Int, onClick: () -> Unit) {
-    if (missed == 0 && !state.reviewing) return
+private fun PutBackButton(count: Int, onClick: () -> Unit) {
+    val on = count > 0
     Spacer(Modifier.height(8.dp))
-    val label = if (state.reviewing) {
-        val left = state.data.reviewQueue.size
-        "Série de révision en cours · ${if (left == 0) "dernière" else "$left restante${if (left > 1) "s" else ""}"}"
-    } else {
-        "Revoir les $missed ${if (missed > 1) state.mode.unit else state.mode.unit.removeSuffix("s")} " +
-            "raté${if (state.mode.feminine) "e" else ""}${if (missed > 1) "s" else ""}"
-    }
     Surface(
         onClick = onClick,
-        enabled = !state.reviewing,
+        enabled = on,
         shape = RoundedCornerShape(12.dp),
         color = Palette.Surface,
-        modifier = Modifier.fillMaxWidth().border(0.5.dp, Palette.Bad.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+        modifier = Modifier.fillMaxWidth().border(0.5.dp, if (on) Palette.Accent.copy(alpha = 0.6f) else Palette.Line, RoundedCornerShape(12.dp)),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = if (state.reviewing) Palette.Muted else Palette.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            if (!state.reviewing) Text("→", color = Palette.Bad, fontSize = 16.sp)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(if (on) putBackLabel(count) else "Remettre en jeu les ratés", color = if (on) Palette.Text else Palette.Muted, fontSize = 14.sp)
+            Text(
+                if (on) "Non maîtrisés, mis de côté pour l'instant" else "Aucun lieu mis de côté",
+                color = Palette.Muted, fontSize = 12.sp,
+            )
         }
     }
 }
@@ -403,11 +355,7 @@ private fun OptionsCard(showMastered: Boolean, onShowMastered: (Boolean) -> Unit
             Switch(
                 checked = showMastered,
                 onCheckedChange = onShowMastered,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Palette.OnAccent, checkedTrackColor = Palette.Accent,
-                    uncheckedThumbColor = Palette.Muted, uncheckedTrackColor = Palette.SurfaceHigh,
-                    uncheckedBorderColor = Palette.Line,
-                ),
+                colors = switchColors(),
             )
         }
     }
@@ -419,67 +367,6 @@ private fun Bar(main: Float, secondary: Float) {
     Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Palette.SurfaceHigh)) {
         Box(Modifier.fillMaxWidth(secondary.coerceIn(0f, 1f)).fillMaxHeight().background(Palette.Accent.copy(alpha = 0.25f)))
         Box(Modifier.fillMaxWidth(main.coerceIn(0f, 1f)).fillMaxHeight().background(Palette.Accent))
-    }
-}
-
-@Composable
-private fun FilterRow(selected: Filter, counts: Map<Status, Int>, onSelect: (Filter) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Filter.entries.forEach { f ->
-            val on = f == selected
-            Text(
-                f.label,
-                color = if (on) Palette.Text else Palette.Muted,
-                fontSize = 13.sp,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .then(
-                        if (on) Modifier.background(Palette.SurfaceHigh)
-                        else Modifier.border(0.5.dp, Palette.Line, RoundedCornerShape(50))
-                    )
-                    .clickable { onSelect(f) }
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CityRow(c: City, p: CityProgress?, today: Long, showType: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${c.rank}", color = Palette.Muted, fontSize = 13.sp, modifier = Modifier.width(40.dp))
-        Column(Modifier.weight(1f)) {
-            Text(c.name, color = Palette.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                when {
-                    c.kind != null -> "${c.type} · ${c.departmentName}"
-                    showType -> "${c.type} · ${c.departmentName} (${c.department})"
-                    else -> "${c.departmentName} (${c.department})"
-                },
-                color = Palette.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (p != null) {
-            Column(horizontalAlignment = Alignment.End) {
-                Row {
-                    Text("${p.correct}", color = Palette.Good, fontSize = 13.sp)
-                    Text(" / ", color = Palette.Muted, fontSize = 13.sp)
-                    Text("${p.wrong}", color = Palette.Bad, fontSize = 13.sp)
-                }
-                Text(dueLabel(p, today), color = Palette.Muted, fontSize = 11.sp)
-            }
-        }
-    }
-}
-
-private fun dueLabel(p: CityProgress, today: Long): String {
-    val d = p.dueDay - today
-    return when {
-        p.lastDay == today && d <= 1 -> "demain"
-        d <= 0 -> "à revoir"
-        d == 1L -> "demain"
-        else -> "dans $d j"
     }
 }
 

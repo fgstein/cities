@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -77,9 +79,9 @@ class ScreenshotTest {
     /** Progression fictive : ~150 villes vues, avec un mélange de statuts. */
     private fun fake(list: List<City>, n: Int) = list.take(n).mapIndexed { i, c ->
             c.code to when {
-                i % 7 == 3 -> CityProgress(seen = 1, wrong = 1, intervalDays = 1, dueDay = today + 1, lastDay = today, lastCorrect = false)
-                i % 11 == 5 -> CityProgress(seen = 2, correct = 1, wrong = 1, streak = 1, intervalDays = 3, dueDay = today + 2, lastDay = today - 1, lastCorrect = true)
-                else -> CityProgress(seen = 1, correct = 1, streak = 1, intervalDays = 7, dueDay = today + 5, lastDay = today - 2, lastCorrect = true)
+                i % 7 == 3 -> CityProgress(seen = 1, wrong = 1, lastDay = today, lastAt = 1_000L - i, aside = true)
+                i % 11 == 5 -> CityProgress(seen = 2, correct = 1, wrong = 1, lastDay = today - 1, lastAt = 1_000L - i)
+                else -> CityProgress(seen = 1, correct = 1, lastDay = today - 2, lastAt = 1_000L - i, mastered = true)
             }
         }.toMap()
 
@@ -162,12 +164,33 @@ class ScreenshotTest {
         capture("5_objectif", dialog = true)
     }
 
-    @Test fun reviewSession() {
-        val base = state("Toulouse")
-        val missed = cities.filter { com.cities.learn.Scheduler.status(base.data.progress[it.code]) == com.cities.learn.Status.TO_REVIEW }
-        val st = base.copy(save = base.save.copy(reviewQueue = missed.drop(1).map { it.code }, reviewTotal = missed.size))
-        show(st, Tab.PLAY, "france")
-        capture("9_revision_ratees")
+    @Test fun roundOver() {
+        val base = state("Chartres")
+        val done = cities.withIndex().associate { (i, c) -> c.code to CityProgress(seen = 1, mastered = i >= 12, aside = i < 12) }
+        show(base.copy(save = base.save.copy(progress = done), current = null), Tab.PLAY, "france")
+        rule.onNodeWithText("Remettre en jeu les 12 ratés").assertExists()
+        capture("9_tout_vu")
+    }
+
+    @Test fun list() {
+        val st = mutableStateOf(state("Chartres"))
+        rule.setContent {
+            CitiesTheme {
+                AppContent(
+                    st.value, Tab.LIST, {}, { _, _ -> }, { _, _ -> }, {}, {}, {},
+                    onMastered = { code, on -> st.value = st.value.let { it.copy(save = it.save.marked(code, on)) } },
+                    mapOverride = mapBackground("france"),
+                )
+            }
+        }
+        capture("18_liste")
+        rule.onNode(hasSetTextAction()).performTextInput("puy de dome")
+        rule.onNodeWithText("Puy de Dôme").performClick()
+        val code = geo.first { it.name == "Puy de Dôme" }.code
+        rule.waitForIdle()
+        val before = state("Chartres").save.geo.progress[code]?.mastered == true
+        assertEquals(!before, st.value.save.geo.progress.getValue(code).mastered)
+        capture("19_liste_recherche")
     }
 
     @Test fun aggloQuestion() {

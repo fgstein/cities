@@ -1,7 +1,6 @@
 package com.cities.data
 
 import com.cities.learn.CityProgress
-import com.cities.learn.Scheduler
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -83,9 +82,6 @@ data class ModeData(
     val days: Map<Long, DayCount> = emptyMap(),
     /** Ville affichée et pas encore répondue, pour la retrouver au prochain lancement. */
     val currentCode: String? = null,
-    /** Série « revoir les villes ratées » en cours : villes restantes, et taille de la série. */
-    val reviewQueue: List<String> = emptyList(),
-    val reviewTotal: Int = 0,
 )
 
 /**
@@ -98,15 +94,13 @@ data class SaveData(
     val goalCode: String = CHARTRES,
     val days: Map<Long, DayCount> = emptyMap(),
     val currentCode: String? = null,
-    val reviewQueue: List<String> = emptyList(),
-    val reviewTotal: Int = 0,
     /** Option : marquer les villes maîtrisées sur la carte. */
     val showMastered: Boolean = true,
     val mode: Mode = Mode.COMMUNES,
     val mapView: MapView = MapView(),
     val agglo: ModeData = ModeData(goalCode = CHARTRES_UU),
     val geo: ModeData = ModeData(goalCode = GEO_LEVEL),
-    /** Mélange : seulement la question en cours et la série ; la progression est celle des sources. */
+    /** Mélange : seulement la question en cours ; la progression est celle des sources. */
     val mix: ModeData = ModeData(goalCode = ""),
     /** Sources cochées du mélange. */
     val mixSources: Set<Mode> = setOf(Mode.AGGLOS, Mode.GEO),
@@ -114,7 +108,7 @@ data class SaveData(
     val geoHidden: Set<Kind> = emptySet(),
 ) {
     fun data(m: Mode): ModeData = when (m) {
-        Mode.COMMUNES -> ModeData(progress, goalCode, days, currentCode, reviewQueue, reviewTotal)
+        Mode.COMMUNES -> ModeData(progress, goalCode, days, currentCode)
         Mode.AGGLOS -> agglo
         Mode.GEO -> geo
         Mode.MIX -> {
@@ -131,7 +125,6 @@ data class SaveData(
     fun with(m: Mode, d: ModeData): SaveData = when (m) {
         Mode.COMMUNES -> copy(
             progress = d.progress, goalCode = d.goalCode, days = d.days, currentCode = d.currentCode,
-            reviewQueue = d.reviewQueue, reviewTotal = d.reviewTotal,
         )
         Mode.AGGLOS -> copy(agglo = d)
         Mode.GEO -> copy(geo = d)
@@ -142,12 +135,12 @@ data class SaveData(
      * Enregistre une réponse dans le mode d'origine de [code], même si elle est donnée dans le mélange.
      * La question est retirée de tous les modes où elle était en attente.
      */
-    fun recorded(code: String, correct: Boolean, today: Long): SaveData {
+    fun recorded(code: String, correct: Boolean, today: Long, now: Long = System.currentTimeMillis()): SaveData {
         val source = Mode.ofCode(code)
         val d = data(source)
         val day = d.days[today] ?: DayCount()
         var out = with(source, d.copy(
-            progress = d.progress + (code to Scheduler.answer(d.progress[code], correct, today)),
+            progress = d.progress + (code to (d.progress[code] ?: CityProgress()).answered(correct, today, now)),
             days = d.days + (today to DayCount(day.answered + 1, day.correct + if (correct) 1 else 0)),
         ))
         for (m in Mode.entries) {
@@ -155,6 +148,19 @@ data class SaveData(
             if (o.currentCode == code) out = out.with(m, o.copy(currentCode = null))
         }
         return out
+    }
+
+    /** Marque un lieu maîtrisé ou non, dans son mode d'origine. */
+    fun marked(code: String, on: Boolean): SaveData {
+        val source = Mode.ofCode(code)
+        val d = data(source)
+        return with(source, d.copy(progress = d.progress + (code to (d.progress[code] ?: CityProgress()).marked(on))))
+    }
+
+    /** Remet en jeu les lieux ratés, mis de côté, du mode [m] (de ses sources pour le mélange). */
+    fun putBack(m: Mode): SaveData = (if (m == Mode.MIX) mixSources else setOf(m)).fold(this) { s, source ->
+        val d = s.data(source)
+        s.with(source, d.copy(progress = d.progress.mapValues { (_, p) -> if (p.aside) p.copy(aside = false) else p }))
     }
 
     companion object {

@@ -11,8 +11,7 @@ import com.cities.data.ModeData
 import com.cities.data.ProgressStore
 import com.cities.data.SaveData
 import com.cities.data.loadCities
-import com.cities.learn.Scheduler
-import com.cities.learn.Status
+import com.cities.learn.nextCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +40,8 @@ data class UiState(
     val byCode: Map<String, City> by lazy { cities.associateBy { it.code } }
     /** Progression du mode actif. */
     val data: ModeData by lazy { save.data(mode) }
+    /** Tous les lieux de tous les modes, pour la liste. */
+    val everything: List<City> get() = interleave(Mode.sources.map { datasets[it]?.cities.orEmpty() })
     val loaded: Boolean get() = datasets.isNotEmpty()
     /** Ville objectif (communes et agglomérations). */
     val goal: City? get() = byCode[data.goalCode]
@@ -66,30 +67,26 @@ data class UiState(
 
     /** Niveau d'importance visé en géographie physique (1 à 3). */
     val goalLevel: Int get() = save.geo.goalCode.removePrefix("N").toIntOrNull() ?: 1
-    /** Série de révision en cours : la ville affichée en fait partie tant que [ModeData.reviewTotal] > 0. */
-    val reviewing: Boolean get() = data.reviewTotal > 0
+    /** Lieux ratés du mode actif, mis de côté jusqu'à la remise en jeu. */
+    val asideCount: Int by lazy { cities.count { data.progress[it.code]?.aside == true } }
 }
 
 /** Un élément de chaque liste à tour de rôle. */
 fun <T> interleave(lists: List<List<T>>): List<T> =
     (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
 
-/** Prochaine ville d'une série de révision : encore proposée, et toujours « à réviser ». */
-fun UiState.nextQueued(d: ModeData): City? =
-    d.reviewQueue.firstNotNullOfOrNull { c -> byCode[c]?.takeIf { Scheduler.status(d.progress[c]) == Status.TO_REVIEW } }
-
-/** Prochaine question hors série de révision. */
-fun UiState.pickNext(d: ModeData, today: Long, exclude: String?): City? {
+/** Prochaine question ; [last] est la dernière posée. */
+fun UiState.pickNext(d: ModeData, today: Long, last: String?): City? {
     val codes = if (mode != Mode.MIX) cities.map { it.code } else {
         // Les nouveautés alternent entre les sources, même si l'une est bien plus avancée que l'autre :
         // on commence par la source qui suit celle de la dernière question.
         val sources = mixSources()
-        val start = exclude?.let { sources.indexOf(Mode.ofCode(it)) + 1 } ?: (d.days[today]?.answered ?: 0)
+        val start = last?.let { sources.indexOf(Mode.ofCode(it)) + 1 } ?: (d.days[today]?.answered ?: 0)
         val turn = sources.indices.map { sources[(start + it) % sources.size] }
         val (fresh, seen) = turn.map { m -> list(m).map { it.code }.partition { (d.progress[it]?.seen ?: 0) == 0 } }.unzip()
         interleave(seen) + interleave(fresh)
     }
-    return Scheduler.next(codes, d.progress, today, exclude)?.let { byCode[it] }
+    return nextCode(codes, d.progress, last)?.let { byCode[it] }
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -113,24 +110,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Reprend la ville en attente du mode actif, ou en choisit une nouvelle. */
+    /** Reprend la question en attente du mode actif, ou en choisit une nouvelle. */
     private fun resume(s: UiState, today: Long): UiState {
-        var d = s.data
-        val pending = d.currentCode?.let { s.byCode[it] }
-            ?.takeIf { d.reviewTotal > 0 || d.progress[it.code]?.lastDay != today }
-        val current = pending ?: run {
-            // Série de révision interrompue entre deux villes : on la reprend.
-            val queued = s.nextQueued(d)
-            if (queued != null) {
-                d = d.copy(reviewQueue = d.reviewQueue.dropWhile { it != queued.code }.drop(1))
-                queued
-            } else {
-                d = d.copy(reviewQueue = emptyList(), reviewTotal = 0)
-                s.pickNext(d, today, null)
-            }
-        }
-        return s.copy(save = s.save.with(s.mode, d.copy(currentCode = current?.code)), current = current, answer = null, today = today)
+        val pending = s.data.currentCode?.let { s.byCode[it] }?.takeIf { s.playable(it) }
+        return s.ask(pending ?: s.pickNext(s.data, today, null), today)
     }
+
+    private fun UiState.playable(c: City): Boolean = data.progress[c.code]?.playable ?: true
+
+    private fun UiState.ask(c: City?, today: Long): UiState =
+        copy(save = save.with(mode, data.copy(currentCode = c?.code)), current = c, answer = null, today = today)
 
     private fun record(lat: Double, lon: Double, gaveUp: Boolean) {
         val s = _state.value
@@ -151,45 +140,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun giveUp(lat: Double, lon: Double) = record(lat, lon, gaveUp = true)
 
     fun next() {
-        val s = _state.value
         val today = LocalDate.now().toEpochDay()
-        val d = s.data
-        val queued = s.nextQueued(d)
-        val nd = if (queued != null) {
-            d.copy(currentCode = queued.code, reviewQueue = d.reviewQueue.dropWhile { it != queued.code }.drop(1))
-        } else {
-            // Fin de série (ou pas de série) : retour au rythme normal.
-            d.copy(currentCode = s.pickNext(d, today, s.current?.code)?.code, reviewQueue = emptyList(), reviewTotal = 0)
-        }
-        val save = s.save.with(s.mode, nd)
-        _state.value = s.copy(current = nd.currentCode?.let { s.byCode[it] }, answer = null, save = save, today = today)
-        persist(save)
+        commit(_state.value.let { it.ask(it.pickNext(it.data, today, it.current?.code), today) })
     }
 
-    /**
-     * Relance une série avec toutes les villes ratées (statut « à réviser »), même déjà vues
-     * aujourd'hui, dans l'ordre de population. Les villes réussies ne sont pas reproposées.
-     */
-    fun startReview() {
-        val s = _state.value
-        val missed = s.cities.filter { Scheduler.status(s.data.progress[it.code]) == Status.TO_REVIEW }.map { it.code }
-        if (missed.isEmpty()) return
+    /** Remet en jeu les lieux ratés du mode actif ; ils repassent en premier. */
+    fun putBack() {
+        val s = _state.value.let { it.copy(save = it.save.putBack(it.mode)) }
         val today = LocalDate.now().toEpochDay()
-        val nd = s.data.copy(currentCode = missed.first(), reviewQueue = missed.drop(1), reviewTotal = missed.size)
-        val save = s.save.with(s.mode, nd)
-        _state.value = s.copy(current = s.byCode[missed.first()], answer = null, save = save, today = today)
-        persist(save)
+        commit(s.ask(s.pickNext(s.data, today, null), today))
     }
 
-    /** Abandonne la série en cours et reprend le rythme normal. */
-    fun stopReview() {
-        val s = _state.value
-        val today = LocalDate.now().toEpochDay()
-        val d = s.data.copy(reviewQueue = emptyList(), reviewTotal = 0)
-        val current = s.pickNext(d, today, null)
-        val save = s.save.with(s.mode, d.copy(currentCode = current?.code))
-        _state.value = s.copy(current = current, answer = null, save = save, today = today)
-        persist(save)
+    /** Marque un lieu maîtrisé ou non, depuis la liste. */
+    fun setMastered(code: String, on: Boolean) = refilter { it.marked(code, on) }
+
+    private fun commit(s: UiState) {
+        _state.value = s
+        persist(s.save)
     }
 
     /** Change de mode ; la progression de chaque mode est conservée. */
@@ -218,12 +185,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (sources.isNotEmpty()) refilter { it.copy(mixSources = sources) }
     }
 
-    /** Change la sélection ; la question en cours n'est remplacée que si elle n'en fait plus partie. */
+    /** Change la sélection ; la question en cours n'est remplacée que si elle n'a plus lieu d'être. */
     private fun refilter(change: (SaveData) -> SaveData) {
         val s = _state.value
         if (!s.loaded) return
         val filtered = s.copy(save = change(s.save))
-        val next = if (s.current?.code in filtered.byCode) filtered else resume(filtered, LocalDate.now().toEpochDay())
+        val keep = s.current?.let { it.code in filtered.byCode && (s.answer != null || filtered.playable(it)) } ?: false
+        val next = if (keep) filtered else resume(filtered, LocalDate.now().toEpochDay())
         _state.value = next
         persist(next.save)
     }
@@ -253,7 +221,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val today = LocalDate.now().toEpochDay()
         val s = _state.value
         if (s.today == today || !s.loaded) return
-        _state.value = if (s.current == null) resume(s, today) else s.copy(today = today)
+        _state.value = s.copy(today = today)
     }
 
     private fun persist(save: SaveData) {

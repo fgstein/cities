@@ -3,8 +3,10 @@ package com.cities.data
 import com.cities.Dataset
 import com.cities.UiState
 import com.cities.learn.CityProgress
-import com.cities.nextQueued
 import com.cities.pickNext
+import com.cities.ui.Mastery
+import com.cities.ui.Sort
+import com.cities.ui.placeList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -77,7 +79,7 @@ class GeoTest {
     }
 
     @Test fun mixAlternatesEvenWhenOneSourceIsAhead() {
-        val done = CityProgress(seen = 1, correct = 1, intervalDays = 7, dueDay = today + 5, lastDay = today - 2, lastCorrect = true)
+        val done = CityProgress(seen = 1, correct = 1, lastDay = today - 2, mastered = true)
         val agglos = datasets.getValue(Mode.AGGLOS).cities.take(60).associate { it.code to done }
         var save = SaveData(mode = Mode.MIX, agglo = ModeData(agglos, SaveData.CHARTRES_UU))
         var last: String? = null
@@ -101,11 +103,37 @@ class GeoTest {
         assertNotEquals(Mode.ofCode(mix.cities[0].code), Mode.ofCode(mix.cities[1].code))
     }
 
-    @Test fun reviewSkipsWhatWasFoundInAnotherMode() {
-        val (a, b) = geo.take(2).map { it.code }
-        var save = SaveData(mode = Mode.GEO).recorded(a, false, today).recorded(b, false, today)
-        save = save.with(Mode.GEO, save.geo.copy(reviewQueue = listOf(a, b), reviewTotal = 2)).recorded(a, true, today)
-        val s = UiState(datasets, save)
-        assertEquals(b, s.nextQueued(s.data)?.code)
+    @Test fun putBackAndMarkingReachTheSourceModes() {
+        val river = geo("Seine", Kind.RIVER).code
+        val paris = datasets.getValue(Mode.AGGLOS).cities.first().code
+        val town = datasets.getValue(Mode.COMMUNES).cities.first().code
+        val save = SaveData(mode = Mode.MIX).recorded(river, false, today).recorded(paris, false, today).recorded(town, false, today)
+        assertEquals(2, UiState(datasets, save).asideCount)
+        val back = save.putBack(Mode.MIX)
+        assertEquals(0, UiState(datasets, back).asideCount)
+        assertTrue(back.progress.getValue(town).aside) // les communes ne sont pas dans le mélange
+        val s = UiState(datasets, back)
+        assertTrue(s.pickNext(s.data, today, null)!!.code in setOf(river, paris))
+        val marked = back.marked(river, true)
+        assertTrue(marked.geo.progress.getValue(river).mastered)
+        assertEquals(back.geo.days, marked.geo.days)
+    }
+
+    @Test fun listSearchFilterAndSort() {
+        val all = UiState(datasets, SaveData()).everything
+        assertEquals(datasets.values.sumOf { it.cities.size }, all.size)
+        val river = geo("Seine", Kind.RIVER); val dome = geo("Puy de Dôme", Kind.SUMMIT)
+        val save = SaveData().recorded(river.code, true, today, 1_000).recorded(dome.code, false, today, 2_000)
+        val p = save.data(Mode.GEO).progress
+        fun list(q: String = "", type: String? = null, m: Mastery = Mastery.ALL, sort: Sort = Sort.LAST_SEEN) = placeList(all, p, q, type, m, sort)
+        assertEquals(listOf(dome, river), list().take(2))
+        assertEquals(all.size, list().size)
+        assertTrue(dome in list("puy de dome"))
+        assertTrue(list(type = Kind.RIVER.label).all { it.kind == Kind.RIVER })
+        assertEquals(datasets.getValue(Mode.AGGLOS).cities.size, list(type = Mode.AGGLOS.label).size)
+        assertEquals(listOf(river), list(m = Mastery.YES))
+        assertEquals(all.size - 1, list(m = Mastery.NO).size)
+        val names = list(sort = Sort.NAME).map { com.cities.ui.normalize(it.name) }
+        assertEquals(names.sorted(), names)
     }
 }

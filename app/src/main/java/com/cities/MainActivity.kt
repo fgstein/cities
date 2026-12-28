@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,7 @@ import com.cities.data.Kind
 import com.cities.data.MapView
 import com.cities.data.Mode
 import com.cities.ui.CitiesTheme
+import com.cities.ui.ListScreen
 import com.cities.ui.Palette
 import com.cities.ui.PlayScreen
 import com.cities.ui.StatsScreen
@@ -73,7 +76,7 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    PLAY("Jouer", Icons.Outlined.Explore), STATS("Stats", Icons.Outlined.BarChart)
+    PLAY("Jouer", Icons.Outlined.Explore), LIST("Liste", Icons.AutoMirrored.Outlined.List), STATS("Stats", Icons.Outlined.BarChart)
 }
 
 @Composable
@@ -84,7 +87,7 @@ private fun App(vm: AppViewModel) {
         state, tab, onTab = { tab = it },
         onSubmit = vm::submit, onGiveUp = vm::giveUp, onNext = vm::next,
         onGoal = vm::setGoal, onReset = vm::resetProgress, onShowMastered = vm::setShowMastered, onMode = vm::setMode,
-        onReviewMissed = { vm.startReview(); tab = Tab.PLAY }, onStopReview = vm::stopReview,
+        onPutBack = { vm.putBack(); tab = Tab.PLAY }, onMastered = vm::setMastered,
         onGeoKind = vm::setGeoKind, onMixSource = vm::setMixSource, onMapView = vm::setMapView,
     )
 }
@@ -101,21 +104,24 @@ fun AppContent(
     onReset: () -> Unit,
     onShowMastered: (Boolean) -> Unit = {},
     onMode: (Mode) -> Unit = {},
-    onReviewMissed: () -> Unit = {},
-    onStopReview: () -> Unit = {},
+    onPutBack: () -> Unit = {},
+    onMastered: (String, Boolean) -> Unit = { _, _ -> },
     onGeoKind: (Kind, Boolean) -> Unit = { _, _ -> },
     onMixSource: (Mode, Boolean) -> Unit = { _, _ -> },
     onMapView: (MapView) -> Unit = {},
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
+    val saved = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize().background(Palette.Background)) {
         // La carte reste composée sous l'onglet Stats : on retrouve la vue telle qu'on l'a laissée.
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            PlayScreen(state, onSubmit, onGiveUp, onNext, onStopReview, onMapView, mapOverride)
+            PlayScreen(state, onSubmit, onGiveUp, onNext, onPutBack, onMapView, mapOverride)
+            if (tab != Tab.PLAY) BackHandler { onTab(Tab.PLAY) }
+            // Le tri et les filtres de la liste sont retrouvés en revenant sur l'onglet.
+            if (tab == Tab.LIST) saved.SaveableStateProvider(tab) { ListScreen(state, onMastered) }
             if (tab == Tab.STATS) {
-                BackHandler { onTab(Tab.PLAY) }
                 StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered, onMode = onMode,
-                    onReviewMissed = onReviewMissed, onGeoKind = onGeoKind, onMixSource = onMixSource,
+                    onPutBack = onPutBack, onGeoKind = onGeoKind, onMixSource = onMixSource,
                 )
             }
         }

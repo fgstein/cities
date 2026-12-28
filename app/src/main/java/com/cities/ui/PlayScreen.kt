@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,8 +76,6 @@ import com.cities.data.MapBase
 import com.cities.data.MapOverlay
 import com.cities.data.MapView
 import com.cities.data.Mode
-import com.cities.learn.Scheduler
-import com.cities.learn.Status
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
 
@@ -86,7 +85,7 @@ fun PlayScreen(
     onSubmit: (Double, Double) -> Unit,
     onGiveUp: (Double, Double) -> Unit,
     onNext: () -> Unit,
-    onStopReview: () -> Unit = {},
+    onPutBack: () -> Unit = {},
     onMapView: (MapView) -> Unit = {},
     /** Pour les tests : remplace la carte MapLibre (code natif, absent hors appareil). */
     mapOverride: (@Composable () -> Unit)? = null,
@@ -151,7 +150,7 @@ fun PlayScreen(
         // de même nom dans le mélange) pour ne pas donner la réponse.
         val mastered = remember(state.cities, state.data.progress, state.save.showMastered, city?.code) {
             if (!state.save.showMastered) emptyList()
-            else state.cities.filter { it.name != city?.name && it.code != city?.code && Scheduler.status(state.data.progress[it.code]) == Status.MASTERED }
+            else state.cities.filter { it.name != city?.name && it.code != city?.code && state.data.progress[it.code]?.mastered == true }
         }
         LaunchedEffect(handle, mastered) { handle?.style?.showMastered(mastered) }
 
@@ -161,7 +160,7 @@ fun PlayScreen(
             modifier = Modifier.align(Alignment.Center),
         ) { Reticle() }
 
-        Banner(state, Modifier.align(Alignment.TopCenter), onStopReview)
+        Banner(state, Modifier.align(Alignment.TopCenter), onPutBack)
 
         MapPicker(state.save.mapView, onMapView, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp))
 
@@ -232,7 +231,7 @@ private fun MenuRow(label: String, on: Boolean, role: Role, mark: @Composable ()
 }
 
 @Composable
-private fun Banner(state: UiState, modifier: Modifier, onStopReview: () -> Unit) {
+private fun Banner(state: UiState, modifier: Modifier, onPutBack: () -> Unit) {
     val city = state.current
     Surface(
         modifier = modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth(),
@@ -246,14 +245,13 @@ private fun Banner(state: UiState, modifier: Modifier, onStopReview: () -> Unit)
             when {
                 !state.loaded -> Text("Chargement…", color = Palette.Muted, fontSize = 15.sp)
                 city == null -> {
-                    Text("C'est tout pour aujourd'hui", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                    Text(
-                        "Tout a déjà été vu aujourd'hui. Revenez demain.",
-                        color = Palette.Muted, fontSize = 13.sp, textAlign = TextAlign.Center,
-                    )
+                    val left = state.asideCount
+                    Text(if (left == 0) "Tout est maîtrisé" else "Tout a été vu", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    if (left > 0) TextButton(onClick = onPutBack) {
+                        Text(putBackLabel(left), color = Palette.Accent, fontSize = 14.sp)
+                    }
                 }
                 else -> {
-                    if (state.reviewing) ReviewLine(state, onStopReview)
                     if (state.mode != Mode.COMMUNES) {
                         Text(city.type, color = Palette.Muted, fontSize = 11.sp, letterSpacing = 1.sp)
                     }
@@ -280,25 +278,6 @@ private fun Banner(state: UiState, modifier: Modifier, onStopReview: () -> Unit)
                 }
             }
         }
-    }
-}
-
-/** Série « villes ratées » : avancement et lien pour l'arrêter. */
-@Composable
-private fun ReviewLine(state: UiState, onStop: () -> Unit) {
-    val total = state.data.reviewTotal
-    val position = (total - state.data.reviewQueue.size).coerceIn(1, total)
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.Bad))
-        Spacer(Modifier.width(7.dp))
-        Text("${if (state.mode.feminine) "Villes ratées" else "Éléments ratés"} · $position / $total", color = Palette.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Text(
-            "Arrêter", color = Palette.Accent, fontSize = 12.sp,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onStop).padding(horizontal = 6.dp, vertical = 3.dp),
-        )
     }
 }
 

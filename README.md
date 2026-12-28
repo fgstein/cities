@@ -87,38 +87,35 @@ l'élément, et l'objectif affiché réunit ceux des sources cochées.
 
 ## Progression par mode
 
-Chaque mode (sauf le mélange) a sa propre progression (villes maîtrisées, révisions, statistiques du jour, objectif) ; changer de
-mode ne perd rien, et « Réinitialiser » n'efface que le mode affiché. Données : `data/agglos.json`, généré par
+Chaque mode (sauf le mélange) a sa propre progression (lieux maîtrisés, statistiques du jour, objectif) ; changer de
+mode ne perd rien, et « Tout réinitialiser… » n'efface que le mode affiché. Données : `data/agglos.json`, généré par
 [`tools/build_agglos.py`](tools/build_agglos.py) à partir du fichier INSEE `UU2020_au_01-01-2026.zip`.
 
 ## Apprentissage
 
-Répétition espacée au jour près (`app/src/main/java/com/cities/learn/Scheduler.kt`) :
+Un lieu est **maîtrisé ou non** (`app/src/main/java/com/cities/learn/Progress.kt`) :
 
-| Situation | Effet |
+| Réponse | Effet |
 |---|---|
-| Trouvée du premier coup | maîtrisée, revue dans 7 jours |
-| Ratée | « à réviser », reproposée **dès le lendemain** (jamais le jour même) |
-| Retrouvée après une erreur | « en cours », revue dans 3 jours, puis ×2,5 |
-| Intervalle ≥ 7 jours | maîtrisée |
-| Maîtrisée puis ratée | repasse « à réviser » |
+| Juste | maîtrisé : n'est plus proposé |
+| Fausse, ou « ? » | non maîtrisé : mis de côté jusqu'à la remise en jeu |
 
-Ordre de proposition : villes à réviser dues, puis révisions dues, puis la ville la plus peuplée jamais vue,
-puis (s'il n'y a plus rien) de l'avance sur les révisions. Une ville déjà vue dans la journée n'est jamais
-reproposée le même jour.
+Les lieux sont proposés par ordre d'importance. « Remettre en jeu les N ratés » (onglet Stats, ou sur la carte quand tout
+a été vu) les repropose, avant les nouveaux ; les maîtrisés ne bougent pas. « Tout réinitialiser… », tout en bas de
+Stats, efface toute la progression du mode affiché, après confirmation.
 
-### Revoir les villes ratées
+Les anciennes sauvegardes sont reprises : un lieu dont la dernière réponse était juste est maîtrisé.
 
-Bouton « Revoir les N villes ratées » (onglet Stats, sous les compteurs) : lance une série qui repasse une fois
-chaque ville « à réviser », dans l'ordre de population, **même si elle a déjà été vue aujourd'hui** (exception
-voulue à la règle du jour). Les villes réussies ne sont pas reproposées. Les réponses comptent normalement :
-retrouvée, la ville passe « en cours » ; ratée à nouveau, elle reste « à réviser ». Le bandeau affiche
-l'avancement (« Villes ratées · 3 / 21 ») et un lien « Arrêter ». La série survit à la fermeture de l'appli ;
-à la fin, le rythme normal reprend.
+## Liste
+
+Onglet « Liste » : tous les lieux de tous les modes, avec un interrupteur maîtrisé / non maîtrisé. Recherche par nom
+(sans se soucier des accents), filtres par type et par maîtrise, tri par dernière vue (par défaut) ou alphabétique.
+
+![Liste](docs/screenshots/18_liste.jpg) ![Recherche](docs/screenshots/19_liste_recherche.jpg) ![Tout vu](docs/screenshots/9_tout_vu.jpg)
 
 ## Statistiques
 
-Onglet « Stats » : villes maîtrisées / en cours / à réviser, activité du jour, liste filtrable des villes,
+Onglet « Stats » : lieux maîtrisés et non maîtrisés, activité du jour,
 et l'**objectif** : pourcentage de villes maîtrisées parmi celles jusqu'à Chartres (n° 194) incluse.
 L'objectif se change à tout moment (« Changer d'objectif ») ; une fois atteint, l'appli propose d'en choisir un autre.
 
