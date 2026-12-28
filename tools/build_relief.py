@@ -32,7 +32,7 @@ NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geoj
 # Teintes inspirées des cartes murales : vert, jaune, brun, puis blanc en haute montagne.
 RAMP = [(-10, "9FBA8B"), (50, "AAC28F"), (150, "C8CF99"), (300, "E2D696"), (600, "DDB980"), (1000, "C69467"),
         (1500, "AB7853"), (2200, "A07F6E"), (3000, "D9D2CC"), (4200, "FFFFFF")]
-LEVELS = [200, 500, 1000, 1500, 2000, 3000]
+LEVELS = [100, 200, 300, 400, 500, 600, 800, 1000, 1250, 1500, 1750, 2000, 2500, 3000, 3500]
 EXTENT = box(-32, 14, 37, 71)
 
 
@@ -77,17 +77,19 @@ def tint(folder, name, z, lon0, lat0, lon1, lat1, width, contours=False):
 
 
 def save_contours(alt, x0, y0, z):
-    """Courbes de niveau simplifiées pour les petits zooms ; de près, l'appli prend celles de l'IGN."""
-    small = gaussian_filter(alt, 2.5)[::2, ::2]
-    gen = contour_generator(z=small)
+    """Deux jeux de courbes : simplifiées pour la vue d'ensemble, puis détaillées. De près, l'appli prend celles de l'IGN."""
     feats = []
-    for level in LEVELS:
-        lines = []
-        for line in gen.lines(level):
-            g = LineString(line).simplify(0.45) if len(line) > 30 else None
-            if g is not None and g.length > 28:
-                lines.append([[round(v, 3) for v in lonlat(x0 + (x * 2 + .5) / 256, y0 + (y * 2 + .5) / 256, z)] for x, y in g.coords])
-        feats.append({"type": "Feature", "properties": {"alt": level}, "geometry": {"type": "MultiLineString", "coordinates": lines}})
+    for near, sigma, tolerance, shortest in ((0, 2, 0.6, 50), (1, 0.7, 0.35, 16)):
+        gen = contour_generator(z=gaussian_filter(alt, sigma))
+        for level in LEVELS:
+            lines = []
+            for line in gen.lines(level):
+                g = LineString(line)
+                if g.length > shortest:
+                    lines.append([[round(v, 3) for v in lonlat(x0 + (x + .5) / 256, y0 + (y + .5) / 256, z)]
+                                  for x, y in g.simplify(tolerance).coords])
+            feats.append({"type": "Feature", "properties": {"alt": level, "near": near},
+                          "geometry": {"type": "MultiLineString", "coordinates": lines}})
     path = os.path.join(DATA, "contours.geojson")
     json.dump({"type": "FeatureCollection", "features": feats}, open(path, "w"), separators=(",", ":"))
     print("contours.geojson", os.path.getsize(path) // 1024, "Ko")

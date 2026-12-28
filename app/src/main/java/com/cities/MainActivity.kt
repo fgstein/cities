@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cities.data.Kind
-import com.cities.data.MapStyle
+import com.cities.data.MapView
 import com.cities.data.Mode
 import com.cities.ui.CitiesTheme
 import com.cities.ui.Palette
@@ -85,7 +85,7 @@ private fun App(vm: AppViewModel) {
         onSubmit = vm::submit, onGiveUp = vm::giveUp, onNext = vm::next,
         onGoal = vm::setGoal, onReset = vm::resetProgress, onShowMastered = vm::setShowMastered, onMode = vm::setMode,
         onReviewMissed = { vm.startReview(); tab = Tab.PLAY }, onStopReview = vm::stopReview,
-        onGeoKind = vm::setGeoKind, onMixSource = vm::setMixSource, onMapStyle = vm::setMapStyle,
+        onGeoKind = vm::setGeoKind, onMixSource = vm::setMixSource, onMapView = vm::setMapView,
     )
 }
 
@@ -105,13 +105,13 @@ fun AppContent(
     onStopReview: () -> Unit = {},
     onGeoKind: (Kind, Boolean) -> Unit = { _, _ -> },
     onMixSource: (Mode, Boolean) -> Unit = { _, _ -> },
-    onMapStyle: (MapStyle) -> Unit = {},
+    onMapView: (MapView) -> Unit = {},
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(Palette.Background)) {
         // La carte reste composée sous l'onglet Stats : on retrouve la vue telle qu'on l'a laissée.
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            PlayScreen(state, onSubmit, onGiveUp, onNext, onStopReview, onMapStyle, mapOverride)
+            PlayScreen(state, onSubmit, onGiveUp, onNext, onStopReview, onMapView, mapOverride)
             if (tab == Tab.STATS) {
                 BackHandler { onTab(Tab.PLAY) }
                 StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered, onMode = onMode,

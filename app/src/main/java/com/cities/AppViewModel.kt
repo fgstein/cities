@@ -5,7 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cities.data.City
 import com.cities.data.Kind
-import com.cities.data.MapStyle
+import com.cities.data.MapView
 import com.cities.data.Mode
 import com.cities.data.ModeData
 import com.cities.data.ProgressStore
@@ -228,8 +228,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         persist(next.save)
     }
 
-    fun setMapStyle(style: MapStyle) {
-        _state.update { it.copy(save = it.save.copy(mapStyle = style)) }
+    fun setMapView(view: MapView) {
+        _state.update { it.copy(save = it.save.copy(mapView = view)) }
         persist(_state.value.save)
     }
 

@@ -72,21 +72,21 @@
    "type": "geojson",
    "data": "asset://contours.geojson"
   },
-  "contours-ign": {
-   "type": "raster",
-   "tiles": [
-    "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ELEVATION.CONTOUR.LINE&STYLE=normal&TILEMATRIXSET=PM_6_18&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png"
-   ],
-   "tileSize": 256,
-   "minzoom": 6,
-   "maxzoom": 18
-  },
   "hydro": {
    "type": "raster",
    "tiles": [
     "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=HYDROGRAPHY.HYDROGRAPHY&STYLE=normal&TILEMATRIXSET=PM_6_18&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png"
    ],
    "tileSize": 256,
+   "minzoom": 6,
+   "maxzoom": 18
+  },
+  "contours-ign": {
+   "type": "raster",
+   "tiles": [
+    "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ELEVATION.CONTOUR.LINE&STYLE=normal&TILEMATRIXSET=PM_6_18&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png"
+   ],
+   "tileSize": 128,
    "minzoom": 6,
    "maxzoom": 18
   }
@@ -283,96 +283,362 @@
    "id": "contours",
    "type": "line",
    "source": "contours",
-   "maxzoom": 9,
-   "layout": {
-    "visibility": "none"
-   },
-   "paint": {
-    "line-color": "#FFF6DC",
-    "line-opacity": 0.6,
-    "line-width": [
+   "maxzoom": 8,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "near"
+     ],
+     0
+    ],
+    [
      "match",
      [
       "get",
       "alt"
      ],
      [
+      200,
+      500,
       1000,
-      2000,
+      2000
+     ],
+     true,
+     false
+    ]
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "line-color": "#E5322D",
+    "line-opacity": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     0.65,
+     7,
+     0.8
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     [
+      "case",
+      [
+       "match",
+       [
+        "get",
+        "alt"
+       ],
+       [
+        1000,
+        2000,
+        3000
+       ],
+       true,
+       false
+      ],
+      0.7,
+      0.4
+     ],
+     8,
+     [
+      "case",
+      [
+       "match",
+       [
+        "get",
+        "alt"
+       ],
+       [
+        1000,
+        2000,
+        3000
+       ],
+       true,
+       false
+      ],
+      1.4,
+      0.7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "contours-mid",
+   "type": "line",
+   "source": "contours",
+   "maxzoom": 8,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "near"
+     ],
+     0
+    ],
+    [
+     "match",
+     [
+      "get",
+      "alt"
+     ],
+     [
+      100,
+      300,
+      1500,
+      2500,
       3000
      ],
-     1.3,
-     0.7
+     true,
+     false
+    ]
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "line-color": "#E5322D",
+    "line-opacity": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     0.65,
+     7,
+     0.8
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     [
+      "case",
+      [
+       "match",
+       [
+        "get",
+        "alt"
+       ],
+       [
+        1000,
+        2000,
+        3000
+       ],
+       true,
+       false
+      ],
+      0.7,
+      0.4
+     ],
+     8,
+     [
+      "case",
+      [
+       "match",
+       [
+        "get",
+        "alt"
+       ],
+       [
+        1000,
+        2000,
+        3000
+       ],
+       true,
+       false
+      ],
+      1.4,
+      0.7
+     ]
     ]
    },
-   "filter": [
-    "match",
-    [
-     "get",
-     "alt"
-    ],
-    [
-     500,
-     1000,
-     2000
-    ],
-    true,
-    false
-   ]
+   "minzoom": 5.8
   },
   {
    "id": "contours-fine",
    "type": "line",
    "source": "contours",
-   "maxzoom": 9,
-   "layout": {
-    "visibility": "none"
-   },
-   "paint": {
-    "line-color": "#FFF6DC",
-    "line-opacity": 0.6,
-    "line-width": [
+   "maxzoom": 8,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "near"
+     ],
+     0
+    ],
+    [
      "match",
      [
       "get",
       "alt"
      ],
      [
-      1000,
-      2000,
-      3000
+      400,
+      600,
+      800,
+      1250,
+      1750,
+      3500
      ],
-     1.3,
+     true,
+     false
+    ]
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "line-color": "#E5322D",
+    "line-opacity": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     0.65,
+     7,
+     0.8
+    ],
+    "line-width": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     [
+      "case",
+      [
+       "match",
+       [
+        "get",
+        "alt"
+       ],
+       [
+        1000,
+        2000,
+        3000
+       ],
+       true,
+       false
+      ],
+      0.7,
+      0.4
+     ],
+     8,
+     [
+      "case",
+      [
+       "match",
+       [
+        "get",
+        "alt"
+       ],
+       [
+        1000,
+        2000,
+        3000
+       ],
+       true,
+       false
+      ],
+      1.4,
+      0.7
+     ]
+    ]
+   },
+   "minzoom": 7
+  },
+  {
+   "id": "contours-near",
+   "type": "line",
+   "source": "contours",
+   "maxzoom": 10.3,
+   "filter": [
+    "==",
+    [
+     "get",
+     "near"
+    ],
+    1
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "line-color": "#E5322D",
+    "line-opacity": 0.85,
+    "line-width": [
+     "case",
+     [
+      "match",
+      [
+       "get",
+       "alt"
+      ],
+      [
+       500,
+       1000,
+       2000,
+       3000
+      ],
+      true,
+      false
+     ],
+     1.4,
      0.7
     ]
    },
-   "filter": [
-    "match",
-    [
-     "get",
-     "alt"
-    ],
-    [
-     200,
-     1500,
-     3000
-    ],
-    true,
-    false
-   ],
-   "minzoom": 6
+   "minzoom": 8
   },
   {
    "id": "contours-ign",
    "type": "raster",
    "source": "contours-ign",
-   "minzoom": 9,
+   "minzoom": 10.3,
    "layout": {
     "visibility": "none"
    },
    "paint": {
-    "raster-brightness-min": 1,
-    "raster-opacity": 0.55
+    "raster-hue-rotate": -14,
+    "raster-saturation": 0.8,
+    "raster-contrast": 0.2,
+    "raster-opacity": 0.85
    }
   },
   {

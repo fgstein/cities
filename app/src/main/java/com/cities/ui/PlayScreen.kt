@@ -29,7 +29,10 @@ import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,7 +71,9 @@ import com.cities.map.BaseStyle
 import com.cities.map.showBackground
 import com.cities.map.showAnswer
 import com.cities.map.showMastered
-import com.cities.data.MapStyle
+import com.cities.data.MapBase
+import com.cities.data.MapOverlay
+import com.cities.data.MapView
 import com.cities.data.Mode
 import com.cities.learn.Scheduler
 import com.cities.learn.Status
@@ -82,7 +87,7 @@ fun PlayScreen(
     onGiveUp: (Double, Double) -> Unit,
     onNext: () -> Unit,
     onStopReview: () -> Unit = {},
-    onMapStyle: (MapStyle) -> Unit = {},
+    onMapView: (MapView) -> Unit = {},
     /** Pour les tests : remplace la carte MapLibre (code natif, absent hors appareil). */
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
@@ -125,8 +130,8 @@ fun PlayScreen(
             handle = h
         }
 
-        LaunchedEffect(handle, state.save.mapStyle, state.loaded) {
-            if (state.loaded) handle?.style?.showBackground(state.save.mapStyle, base.tints)
+        LaunchedEffect(handle, state.save.mapView, state.loaded) {
+            if (state.loaded) handle?.style?.showBackground(state.save.mapView, base.tints)
         }
 
         // Nouvelle ville : retour sur la France entière. Réponse : contour de la commune.
@@ -158,7 +163,7 @@ fun PlayScreen(
 
         Banner(state, Modifier.align(Alignment.TopCenter), onStopReview)
 
-        StylePicker(state.save.mapStyle, onMapStyle, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp))
+        MapPicker(state.save.mapView, onMapView, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp))
 
         fun target(): LatLng? = handle?.centerLatLng()
 
@@ -185,20 +190,44 @@ fun PlayScreen(
     }
 }
 
-/** Choix du fond de carte. */
+/** Choix du fond de carte et des calques ; le menu reste ouvert pour en cocher plusieurs. */
 @Composable
-private fun StylePicker(current: MapStyle, onPick: (MapStyle) -> Unit, modifier: Modifier) {
+private fun MapPicker(view: MapView, onChange: (MapView) -> Unit, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         RoundButton(Icons.Rounded.Layers, "Fond de carte", 40.dp) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Palette.Surface) {
-            MapStyle.entries.forEach { s ->
-                DropdownMenuItem(
-                    text = { Text(s.label, color = if (s == current) Palette.Accent else Palette.Text, fontSize = 14.sp) },
-                    onClick = { open = false; onPick(s) },
-                )
-            }
+            MapMenu(view, onChange)
         }
+    }
+}
+
+@Composable
+internal fun MapMenu(view: MapView, onChange: (MapView) -> Unit) {
+    MenuTitle("Fond")
+    MapBase.entries.forEach { b ->
+        MenuRow(b.label, b == view.base, Role.RadioButton, { RadioButton(b == view.base, onClick = null) }) { onChange(view.copy(base = b)) }
+    }
+    MenuTitle("Afficher par-dessus")
+    MapOverlay.entries.forEach { o ->
+        val on = o in view.overlays
+        MenuRow(o.label, on, Role.Checkbox, { Checkbox(on, onCheckedChange = null) }) { onChange(view.toggle(o)) }
+    }
+}
+
+@Composable
+private fun MenuTitle(text: String) =
+    Text(text, color = Palette.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp))
+
+@Composable
+private fun MenuRow(label: String, on: Boolean, role: Role, mark: @Composable () -> Unit, onClick: () -> Unit) {
+    Row(
+        Modifier.width(230.dp).selectable(on, role = role, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        mark()
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = Palette.Text, fontSize = 15.sp)
     }
 }
 

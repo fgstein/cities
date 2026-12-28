@@ -23,14 +23,22 @@ Les villes sont proposées par ordre de population municipale (INSEE), de Paris 
 
 ## Fonds de carte
 
-Bouton « calques » en bas à droite de la carte ; le choix est mémorisé. Aucun fond n'affiche de nom de lieu.
+Bouton « calques » en bas à droite de la carte : un fond, et autant de calques qu'on veut par-dessus. Le choix est
+mémorisé, séparément pour chaque fond. Aucun nom de lieu n'est affiché.
 
-| Fond | Contenu |
+| Fond | Calques cochés par défaut |
 |---|---|
-| Satellite | orthophotos IGN seules |
-| Satellite et relief (par défaut) | ombrage calculé depuis un modèle d'altitude, renforcé de près pour les petites vallées |
-| Satellite et courbes de niveau | courbes simplifiées de loin (200 à 3000 m), courbes IGN à partir du zoom 9 |
-| Carte du relief | teintes d'altitude et ombrage, mer, lacs, cours d'eau, frontières, villes en points |
+| Satellite : orthophotos IGN | ombres du relief |
+| Couleurs d'altitude, mer, lacs, frontières | ombres du relief, cours d'eau, villes |
+
+| Calque | Contenu |
+|---|---|
+| Ombres du relief | ombrage calculé depuis un modèle d'altitude, renforcé de près pour les petites vallées |
+| Courbes de niveau | en rouge, de plus en plus serrées en zoomant ; courbes IGN à partir du zoom 10,3 |
+| Cours d'eau | grands cours d'eau, puis hydrographie IGN de près |
+| Villes (points) | communes de plus de 10 000 habitants, les plus grandes d'abord |
+
+![Menu](docs/screenshots/17_menu_calques.jpg) ![Altitudes](docs/screenshots/16_carte_relief.jpg)
 
 ![Vallée de Chevreuse](docs/screenshots/fonds_chevreuse.jpg)
 ![Alpes](docs/screenshots/fonds_alpes.jpg)
@@ -131,7 +139,7 @@ for i in 1 2 3; do curl -o riv$i.json "https://services.sandre.eaufrance.fr/geo/
 cd .. && pip install shapely && python3 tools/build_geo.py geo data/geo.json
 ```
 
-Le fond « carte du relief » et les courbes simplifiées (`data/relief_*.webp`, `base_map.geojson`, `contours.geojson`) sont
+Le fond « couleurs d'altitude » et les courbes vues de loin (`data/relief_*.webp`, `base_map.geojson`, `contours.geojson`) sont
 générés par [`tools/build_relief.py`](tools/build_relief.py) : altitudes « Terrain Tiles » (AWS Open Data), Natural Earth,
 france-geojson. L'ombrage, les courbes et l'hydrographie de près sont chargés en ligne (Terrain Tiles, IGN), sans clé.
 

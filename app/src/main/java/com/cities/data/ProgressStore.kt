@@ -29,19 +29,48 @@ enum class Mode(val label: String, val asset: String?, val unit: String, val fem
     }
 }
 
-/** Fond de carte. [layers] : calques de data/style.json à afficher ; tous les autres sont masqués. */
-enum class MapStyle(val label: String, val layers: Set<String>) {
+/** Fond de carte. [layers] : calques de data/style.json propres à ce fond. */
+enum class MapBase(val label: String, val layers: Set<String>) {
     SATELLITE("Satellite", setOf("ortho")),
-    SATELLITE_RELIEF("Satellite et relief", setOf("ortho", "shade-satellite", "shade-satellite-near", "sea-mask")),
-    SATELLITE_CONTOURS("Satellite et courbes de niveau", setOf("ortho", "contours", "contours-fine", "contours-ign")),
-    RELIEF(
-        "Carte du relief",
-        setOf(
-            "tint-large", "tint-france", "shade-relief", "shade-relief-near", "base-sea", "base-lake", "hydro",
-            "base-river", "base-border",
-            "base-city-1", "base-city-2", "base-city-3", "base-city-4",
-        ),
-    ),
+    ALTITUDES("Couleurs d'altitude", setOf("tint-large", "tint-france", "base-sea", "base-lake", "base-border")),
+}
+
+/** Calques à superposer au fond, cumulables. */
+enum class MapOverlay(val label: String) {
+    SHADING("Ombres du relief"),
+    CONTOURS("Courbes de niveau"),
+    RIVERS("Cours d'eau"),
+    CITIES("Villes (points)");
+
+    fun layers(base: MapBase): Set<String> = when (this) {
+        // Le masque cache l'ombrage des fonds marins ; sur les altitudes, la mer est déjà dessinée.
+        SHADING -> if (base == MapBase.SATELLITE) setOf("shade-satellite", "shade-satellite-near", "sea-mask")
+        else setOf("shade-relief", "shade-relief-near")
+        CONTOURS -> setOf("contours", "contours-mid", "contours-fine", "contours-near", "contours-ign")
+        RIVERS -> setOf("hydro", "base-river")
+        CITIES -> setOf("base-city-1", "base-city-2", "base-city-3", "base-city-4")
+    }
+}
+
+/** Fond et calques choisis ; chaque fond garde ses propres calques. */
+@Serializable
+data class MapView(
+    val base: MapBase = MapBase.SATELLITE,
+    val onSatellite: Set<MapOverlay> = setOf(MapOverlay.SHADING),
+    val onAltitudes: Set<MapOverlay> = setOf(MapOverlay.SHADING, MapOverlay.RIVERS, MapOverlay.CITIES),
+) {
+    val overlays: Set<MapOverlay> get() = if (base == MapBase.SATELLITE) onSatellite else onAltitudes
+    val layers: Set<String> get() = base.layers + overlays.flatMap { it.layers(base) }
+
+    fun toggle(o: MapOverlay): MapView {
+        val new = if (o in overlays) overlays - o else overlays + o
+        return if (base == MapBase.SATELLITE) copy(onSatellite = new) else copy(onAltitudes = new)
+    }
+
+    companion object {
+        /** Tous les calques qui dépendent du choix. */
+        val allLayers: Set<String> = MapBase.entries.flatMap { b -> b.layers + MapOverlay.entries.flatMap { it.layers(b) } }.toSet()
+    }
 }
 
 /** Progression propre à un mode. */
@@ -74,7 +103,7 @@ data class SaveData(
     /** Option : marquer les villes maîtrisées sur la carte. */
     val showMastered: Boolean = true,
     val mode: Mode = Mode.COMMUNES,
-    val mapStyle: MapStyle = MapStyle.SATELLITE_RELIEF,
+    val mapView: MapView = MapView(),
     val agglo: ModeData = ModeData(goalCode = CHARTRES_UU),
     val geo: ModeData = ModeData(goalCode = GEO_LEVEL),
     /** Mélange : seulement la question en cours et la série ; la progression est celle des sources. */

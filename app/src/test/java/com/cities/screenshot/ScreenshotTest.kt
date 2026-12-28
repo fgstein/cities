@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -24,7 +26,9 @@ import com.cities.Tab
 import com.cities.Dataset
 import com.cities.UiState
 import com.cities.data.City
-import com.cities.data.MapStyle
+import com.cities.data.MapBase
+import com.cities.data.MapOverlay
+import com.cities.data.MapView
 import com.cities.data.Mode
 import com.cities.data.ModeData
 import com.cities.data.DayCount
@@ -32,6 +36,15 @@ import com.cities.data.SaveData
 import com.cities.data.loadCities
 import com.cities.learn.CityProgress
 import com.cities.ui.CitiesTheme
+import com.cities.ui.MapMenu
+import com.cities.ui.Palette
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -207,18 +220,42 @@ class ScreenshotTest {
     }
 
     @Test fun reliefQuestion() {
-        var picked: MapStyle? = null
         val base = state("Yonne", mode = Mode.GEO)
-        val st = base.copy(save = base.save.copy(mapStyle = MapStyle.RELIEF))
+        val st = mutableStateOf(base.copy(save = base.save.copy(mapView = MapView(MapBase.ALTITUDES))))
         rule.setContent {
             CitiesTheme {
-                AppContent(st, Tab.PLAY, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, onMapStyle = { picked = it }, mapOverride = mapBackground("relief_france"))
+                AppContent(
+                    st.value, Tab.PLAY, {}, { _, _ -> }, { _, _ -> }, {}, {}, {},
+                    onMapView = { v -> st.value = st.value.let { it.copy(save = it.save.copy(mapView = v)) } },
+                    mapOverride = mapBackground("relief_france"),
+                )
             }
         }
         capture("16_carte_relief")
+        // Le menu reste ouvert : plusieurs calques d'affilée.
         rule.onNodeWithContentDescription("Fond de carte").performClick()
-        rule.onNodeWithText(MapStyle.SATELLITE_CONTOURS.label).performClick()
+        listOf(MapBase.SATELLITE.label, MapOverlay.CONTOURS.label, MapOverlay.RIVERS.label)
+            .forEach { rule.onNode(hasText(it) and hasClickAction()).performClick() }
         rule.waitForIdle()
-        assertEquals(MapStyle.SATELLITE_CONTOURS, picked)
+        val view = st.value.save.mapView
+        assertEquals(MapBase.SATELLITE, view.base)
+        assertEquals(setOf(MapOverlay.SHADING, MapOverlay.CONTOURS, MapOverlay.RIVERS), view.overlays)
+    }
+
+    @Test fun mapMenu() {
+        // Le vrai menu est une fenêtre flottante, que la capture ne voit pas : on dessine son contenu dans l'écran.
+        rule.setContent {
+            CitiesTheme {
+                Box(Modifier.fillMaxSize()) {
+                    mapBackground("combined")()
+                    Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp), color = Palette.Surface, shape = RoundedCornerShape(6.dp)) {
+                        Column(Modifier.padding(vertical = 8.dp)) {
+                            MapMenu(MapView().toggle(MapOverlay.CONTOURS).toggle(MapOverlay.RIVERS)) {}
+                        }
+                    }
+                }
+            }
+        }
+        capture("17_menu_calques")
     }
 }

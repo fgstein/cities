@@ -3,7 +3,9 @@ package com.cities.map
 import android.graphics.PointF
 import com.cities.data.City
 import com.cities.data.Kind
-import com.cities.data.MapStyle
+import com.cities.data.MapBase
+import com.cities.data.MapOverlay
+import com.cities.data.MapView
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -79,12 +81,17 @@ class BaseStyle(source: String) {
                 })
             }
         }
+        // Fichier volumineux : chargé seulement quand les courbes sont affichées (voir showBackground).
+        val contours = JsonObject(sources.getValue("contours").jsonObject + ("data" to Json.parseToJsonElement(EMPTY_GEOJSON)))
         json = JsonObject(
-            root + ("sources" to JsonObject(sources - images.keys)) +
+            root + ("sources" to JsonObject(sources - images.keys + ("contours" to contours))) +
                 ("layers" to JsonArray(layers.filter { it.jsonObject["source"]?.jsonPrimitive?.content !in images.keys })),
         ).toString()
     }
 }
+
+private const val EMPTY_GEOJSON = """{"type":"FeatureCollection","features":[]}"""
+private const val CONTOURS_URL = "asset://contours.geojson"
 
 /** Couleurs des tracés selon le fond : claires sur satellite, foncées sur la carte du relief. */
 private class Ink(val answer: String, val casing: String, val mastered: String, val river: String)
@@ -93,18 +100,24 @@ private val INK_SATELLITE = Ink(OUTLINE, "#0F1012", MASTERED_DOT, MASTERED_DOT)
 private val INK_RELIEF = Ink("#8C1C2B", "#FFFDF2", "#5B3F78", "#1B4F8A")
 
 /** Affiche le fond choisi sans recharger la carte : la vue et la réponse affichée ne bougent pas. */
-fun Style.showBackground(choice: MapStyle, tints: List<TintImage>) {
+fun Style.showBackground(view: MapView, tints: List<TintImage>) {
     ensureLayers()
-    if (choice == MapStyle.RELIEF) for (t in tints) {
+    val altitudes = view.base == MapBase.ALTITUDES
+    if (altitudes) for (t in tints) {
         if (getSource(t.id) != null) continue
         val (nw, ne, se, sw) = t.corners.map { (lon, lat) -> LatLng(lat, lon) }
         addSource(ImageSource(t.id, LatLngQuad(nw, ne, se, sw), URI(t.url)))
         addLayerBelow(RasterLayer(t.id, t.id), "shade-relief")
     }
-    for (id in MapStyle.entries.flatMap { it.layers }.toSet()) {
-        getLayer(id)?.setProperties(visibility(if (id in choice.layers) Property.VISIBLE else Property.NONE))
+    if (MapOverlay.CONTOURS in view.overlays) {
+        getSourceAs<GeoJsonSource>("contours")?.let { if (it.uri != CONTOURS_URL) it.setUri(CONTOURS_URL) }
     }
-    val ink = if (choice == MapStyle.RELIEF) INK_RELIEF else INK_SATELLITE
+    val shown = view.layers
+    for (id in MapView.allLayers) {
+        getLayer(id)?.setProperties(visibility(if (id in shown) Property.VISIBLE else Property.NONE))
+    }
+    val ink = if (altitudes) INK_RELIEF else INK_SATELLITE
+    getLayer("base-river")?.setProperties(lineColor(if (altitudes) "#3F7595" else "#7CC4EA"))
     listOf("city-line", "city-dash", "river-line").forEach { getLayer(it)?.setProperties(lineColor(ink.answer)) }
     getLayer("river-casing")?.setProperties(lineColor(ink.casing))
     getLayer("city-fill")?.setProperties(fillColor(ink.answer))
