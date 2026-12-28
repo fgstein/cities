@@ -25,6 +25,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -53,19 +54,20 @@ import com.cities.UiState
 import com.cities.data.City
 import com.cities.data.Kind
 import com.cities.data.Mode
+import com.cities.learn.Mark
 
 @Composable
 fun StatsScreen(
     state: UiState,
     onGoal: (String) -> Unit,
-    onReset: () -> Unit,
+    onReset: (Set<Mark>) -> Unit,
     onShowMastered: (Boolean) -> Unit = {},
     onMode: (Mode) -> Unit = {},
     onPutBack: () -> Unit = {},
     onGeoKind: (Kind, Boolean) -> Unit = { _, _ -> },
     onMixSource: (Mode, Boolean) -> Unit = { _, _ -> },
 ) {
-    val mastered = remember(state.data, state.cities) { state.cities.count { state.data.progress[it.code]?.mastered == true } }
+    val mastered = remember(state.data, state.cities) { state.cities.count { state.data.progress[it.code]?.known == true } }
     var pickGoal by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
 
@@ -87,10 +89,10 @@ fun StatsScreen(
                 Spacer(Modifier.height(12.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Maîtrisés", mastered, Palette.Good, Modifier.weight(1f))
-                Tile("Non maîtrisés", state.cities.size - mastered, Palette.Bad, Modifier.weight(1f))
+                Tile("Connus", mastered, Palette.Good, Modifier.weight(1f))
+                Tile("Non connus", state.cities.size - mastered, Palette.Bad, Modifier.weight(1f))
             }
-            PutBackButton(state.asideCount, onPutBack)
+            PutBackButton(state.waitingCount, onPutBack)
             Spacer(Modifier.height(10.dp))
             TodayCard(state)
             Spacer(Modifier.height(10.dp))
@@ -114,25 +116,41 @@ fun StatsScreen(
     } else if (pickGoal && state.mode != Mode.MIX) {
         GoalPicker(state, onPick = { onGoal(it); pickGoal = false }, onDismiss = { pickGoal = false })
     }
-    if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            containerColor = Palette.Surface,
-            title = { Text("Tout effacer ?", color = Palette.Text) },
-            text = {
+    if (confirmReset) ResetDialog(state, onReset = { confirmReset = false; onReset(it) }, onDismiss = { confirmReset = false })
+}
+
+/** Réinitialisation du mode affiché ; les marques posées à la main sont gardées, sauf si on coche. */
+@Composable
+internal fun ResetDialog(state: UiState, onReset: (Set<Mark>) -> Unit, onDismiss: () -> Unit) {
+    var marks by remember { mutableStateOf(emptySet<Mark>()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Palette.Surface,
+        title = { Text("Tout réinitialiser ?", color = Palette.Text) },
+        text = {
+            Column {
                 Text(
-                    "Toute la progression du mode « ${state.mode.label} » sera perdue, lieux maîtrisés compris. Les autres modes ne sont pas touchés.",
+                    "Tous les lieux du mode « ${state.mode.label} » redeviennent non connus, et ses statistiques sont effacées.",
                     color = Palette.Muted,
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = { confirmReset = false; onReset() }) { Text("Effacer", color = Palette.Bad) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmReset = false }) { Text("Annuler", color = Palette.Text) }
-            },
-        )
-    }
+                Spacer(Modifier.height(8.dp))
+                listOf(Mark.ALWAYS to "Oublier aussi les « toujours connus »", Mark.EXCLUDED to "Reprendre aussi les écartés").forEach { (m, label) ->
+                    val n = state.data.progress.values.count { it.mark == m }
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(m in marks, enabled = n > 0, role = Role.Checkbox) { marks = if (it) marks + m else marks - m }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(m in marks, onCheckedChange = null, enabled = n > 0)
+                        Spacer(Modifier.width(10.dp))
+                        Text("$label ($n)", color = if (n > 0) Palette.Text else Palette.Muted, fontSize = 14.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onReset(marks) }) { Text("Réinitialiser", color = Palette.Bad) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler", color = Palette.Text) } },
+    )
 }
 
 @Composable
@@ -197,7 +215,7 @@ private fun GoalCard(state: UiState, onChange: () -> Unit) {
         Mode.GEO -> LEVELS[state.goalLevel - 1]
         else -> state.goal?.let { "Jusqu'à ${it.name} (n° ${it.rank})" }.orEmpty()
     }
-    val mastered = scope.count { state.data.progress[it.code]?.mastered == true }
+    val mastered = scope.count { state.data.progress[it.code]?.known == true }
     val seen = scope.count { (state.data.progress[it.code]?.seen ?: 0) > 0 }
     val pct = if (scope.isEmpty()) 0 else mastered * 100 / scope.size
     val reached = mastered == scope.size
@@ -217,7 +235,7 @@ private fun GoalCard(state: UiState, onChange: () -> Unit) {
             Bar(mastered.toFloat() / scope.size, seen.toFloat() / scope.size)
             Spacer(Modifier.height(8.dp))
             Text(
-                "${formatInt(mastered)} ${if (state.mode.feminine) "maîtrisées" else "maîtrisés"} · " +
+                "${formatInt(mastered)} ${if (state.mode.feminine) "connues" else "connus"} · " +
                     "${formatInt(seen)} ${if (state.mode.feminine) "vues" else "vus"} · ${formatInt(scope.size)} ${state.mode.unit}",
                 color = Palette.Muted, fontSize = 12.sp,
             )
@@ -242,7 +260,7 @@ private fun GoalCard(state: UiState, onChange: () -> Unit) {
     }
 }
 
-/** Remet en jeu les lieux ratés, mis de côté ; les maîtrisés ne reviennent pas. */
+/** Remet en jeu les lieux ratés ; les connus ne reviennent pas. */
 @Composable
 private fun PutBackButton(count: Int, onClick: () -> Unit) {
     val on = count > 0
@@ -257,7 +275,7 @@ private fun PutBackButton(count: Int, onClick: () -> Unit) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(if (on) putBackLabel(count) else "Remettre en jeu les ratés", color = if (on) Palette.Text else Palette.Muted, fontSize = 14.sp)
             Text(
-                if (on) "Non maîtrisés, mis de côté pour l'instant" else "Aucun lieu mis de côté",
+                if (on) "Ils ne seront pas redemandés avant" else "Aucun raté en attente",
                 color = Palette.Muted, fontSize = 12.sp,
             )
         }
@@ -349,7 +367,7 @@ private fun OptionsCard(showMastered: Boolean, onShowMastered: (Boolean) -> Unit
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Repères maîtrisés sur la carte", color = Palette.Text, fontSize = 15.sp)
+                Text("Lieux connus sur la carte", color = Palette.Text, fontSize = 15.sp)
                 Text("Marques discrètes, sans nom, pour s'orienter", color = Palette.Muted, fontSize = 12.sp)
             }
             Switch(
@@ -361,7 +379,7 @@ private fun OptionsCard(showMastered: Boolean, onShowMastered: (Boolean) -> Unit
     }
 }
 
-/** Barre de progression fine : maîtrisées (plein) devant vues (atténué). */
+/** Barre de progression fine : connues (plein) devant vues (atténué). */
 @Composable
 private fun Bar(main: Float, secondary: Float) {
     Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Palette.SurfaceHigh)) {

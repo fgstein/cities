@@ -1,6 +1,7 @@
 package com.cities.data
 
 import com.cities.learn.CityProgress
+import com.cities.learn.Mark
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -94,7 +95,7 @@ data class SaveData(
     val goalCode: String = CHARTRES,
     val days: Map<Long, DayCount> = emptyMap(),
     val currentCode: String? = null,
-    /** Option : marquer les villes maîtrisées sur la carte. */
+    /** Option : marquer les lieux connus sur la carte. */
     val showMastered: Boolean = true,
     val mode: Mode = Mode.COMMUNES,
     val mapView: MapView = MapView(),
@@ -150,18 +151,24 @@ data class SaveData(
         return out
     }
 
-    /** Marque un lieu maîtrisé ou non, dans son mode d'origine. */
-    fun marked(code: String, on: Boolean): SaveData {
+    /** Modifie la progression d'un lieu, dans son mode d'origine. */
+    fun edited(code: String, change: (CityProgress) -> CityProgress): SaveData {
         val source = Mode.ofCode(code)
         val d = data(source)
-        return with(source, d.copy(progress = d.progress + (code to (d.progress[code] ?: CityProgress()).marked(on))))
+        return with(source, d.copy(progress = d.progress + (code to change(d.progress[code] ?: CityProgress()))))
     }
 
-    /** Remet en jeu les lieux ratés, mis de côté, du mode [m] (de ses sources pour le mélange). */
+    /** Remet en jeu les lieux ratés du mode [m] (de ses sources pour le mélange). */
     fun putBack(m: Mode): SaveData = (if (m == Mode.MIX) mixSources else setOf(m)).fold(this) { s, source ->
         val d = s.data(source)
-        s.with(source, d.copy(progress = d.progress.mapValues { (_, p) -> if (p.aside) p.copy(aside = false) else p }))
+        s.with(source, d.copy(progress = d.progress.mapValues { (_, p) -> if (p.missed) p.copy(missed = false) else p }))
     }
+
+    /** Efface la progression du mode [m], en gardant les marques qui ne sont pas dans [marks]. */
+    fun reset(m: Mode, marks: Set<Mark> = emptySet()): SaveData = with(m, ModeData(
+        progress = data(m).progress.filterValues { it.mark != null && it.mark !in marks }.mapValues { (_, p) -> CityProgress(mark = p.mark) },
+        goalCode = defaultGoal(m),
+    ))
 
     companion object {
         const val CHARTRES = "28085"

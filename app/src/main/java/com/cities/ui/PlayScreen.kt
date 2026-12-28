@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.cities.Answer
 import com.cities.UiState
 import com.cities.map.MAX_ZOOM
+import com.cities.learn.Mark
 import com.cities.map.MIN_ZOOM
 import com.cities.map.MapHandle
 import com.cities.map.MapLibreView
@@ -87,6 +89,7 @@ fun PlayScreen(
     onNext: () -> Unit,
     onPutBack: () -> Unit = {},
     onMapView: (MapView) -> Unit = {},
+    onMark: (String, Mark?) -> Unit = { _, _ -> },
     /** Pour les tests : remplace la carte MapLibre (code natif, absent hors appareil). */
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
@@ -146,11 +149,11 @@ fun PlayScreen(
             }
         }
 
-        // Éléments maîtrisés (option), sauf celui demandé (et son homonyme : commune et agglomération
+        // Éléments connus (option), sauf celui demandé (et son homonyme : commune et agglomération
         // de même nom dans le mélange) pour ne pas donner la réponse.
         val mastered = remember(state.cities, state.data.progress, state.save.showMastered, city?.code) {
             if (!state.save.showMastered) emptyList()
-            else state.cities.filter { it.name != city?.name && it.code != city?.code && state.data.progress[it.code]?.mastered == true }
+            else state.cities.filter { it.name != city?.name && it.code != city?.code && state.data.progress[it.code]?.known == true }
         }
         LaunchedEffect(handle, mastered) { handle?.style?.showMastered(mastered) }
 
@@ -163,6 +166,11 @@ fun PlayScreen(
         Banner(state, Modifier.align(Alignment.TopCenter), onPutBack)
 
         MapPicker(state.save.mapView, onMapView, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp))
+
+        if (city != null && answer != null) MarkButtons(
+            state.data.progress[city.code]?.mark, { onMark(city.code, it) },
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
+        )
 
         fun target(): LatLng? = handle?.centerLatLng()
 
@@ -185,6 +193,25 @@ fun PlayScreen(
             } else if (answer != null) {
                 RoundButton(Icons.AutoMirrored.Rounded.ArrowForward, "Suivant", 50.dp, accent = true, onClick = onNext)
             }
+        }
+    }
+}
+
+/** Après une réponse : marquer le lieu « toujours connu » ou l'écarter ; un second appui annule. */
+@Composable
+private fun MarkButtons(current: Mark?, onMark: (Mark?) -> Unit, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Mark.ALWAYS to "Toujours connu", Mark.EXCLUDED to "Écarter").forEach { (mark, label) ->
+            val on = mark == current
+            Text(
+                if (on) "✓ ${mark.label}" else label,
+                color = if (on) Palette.OnAccent else Palette.Text, fontSize = 14.sp, maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) Palette.Accent else Palette.Background.copy(alpha = 0.86f))
+                    .toggleable(on, role = Role.Checkbox) { onMark(if (it) mark else null) }
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+            )
         }
     }
 }
@@ -245,8 +272,8 @@ private fun Banner(state: UiState, modifier: Modifier, onPutBack: () -> Unit) {
             when {
                 !state.loaded -> Text("Chargement…", color = Palette.Muted, fontSize = 15.sp)
                 city == null -> {
-                    val left = state.asideCount
-                    Text(if (left == 0) "Tout est maîtrisé" else "Tout a été vu", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    val left = state.waitingCount
+                    Text(if (left == 0) "Tout est connu" else "Tout a été vu", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     if (left > 0) TextButton(onClick = onPutBack) {
                         Text(putBackLabel(left), color = Palette.Accent, fontSize = 14.sp)
                     }

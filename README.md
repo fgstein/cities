@@ -13,7 +13,7 @@ Application Android pour apprendre où se trouvent les villes de France.
   Le contour de la commune s'affiche ensuite, avec la distance si c'est raté.
 - Bouton « ? » : je ne sais pas (compte comme une erreur et montre la ville).
 - Bouton de recentrage sur la France.
-- Option (onglet Stats, activée par défaut) : les villes maîtrisées sont marquées sur la carte par un point
+- Option (onglet Stats, activée par défaut) : les villes connues sont marquées sur la carte par un point
   discret et, à partir du zoom 8, leur contour (trait sable clair sur liseré sombre, voile léger). Aucun nom n'est affiché, et la ville demandée
   n'est jamais marquée.
 - Le zoom (pincement, double tap) se fait sur le réticule.
@@ -87,36 +87,47 @@ l'élément, et l'objectif affiché réunit ceux des sources cochées.
 
 ## Progression par mode
 
-Chaque mode (sauf le mélange) a sa propre progression (lieux maîtrisés, statistiques du jour, objectif) ; changer de
+Chaque mode (sauf le mélange) a sa propre progression (lieux connus, statistiques du jour, objectif) ; changer de
 mode ne perd rien, et « Tout réinitialiser… » n'efface que le mode affiché. Données : `data/agglos.json`, généré par
 [`tools/build_agglos.py`](tools/build_agglos.py) à partir du fichier INSEE `UU2020_au_01-01-2026.zip`.
 
 ## Apprentissage
 
-Un lieu est **maîtrisé ou non** (`app/src/main/java/com/cities/learn/Progress.kt`) :
+Un lieu est **connu ou non connu** selon la dernière réponse (`app/src/main/java/com/cities/learn/Progress.kt`) :
 
 | Réponse | Effet |
 |---|---|
-| Juste | maîtrisé : n'est plus proposé |
-| Fausse, ou « ? » | non maîtrisé : mis de côté jusqu'à la remise en jeu |
+| Juste | connu : n'est plus proposé |
+| Fausse, ou « ? » | non connu : en attente jusqu'à la remise en jeu |
+
+Deux **marques** se posent à la main, indépendamment des réponses, par les boutons affichés sous la réponse (un second
+appui annule) ou par le menu de la liste :
+
+| Marque | Effet |
+|---|---|
+| Toujours connu | compte comme connu, n'est plus jamais demandé |
+| Écarté | ni demandé, ni affiché sur la carte, ni compté dans les totaux et l'objectif |
 
 Les lieux sont proposés par ordre d'importance. « Remettre en jeu les N ratés » (onglet Stats, ou sur la carte quand tout
-a été vu) les repropose, avant les nouveaux ; les maîtrisés ne bougent pas. « Tout réinitialiser… », tout en bas de
-Stats, efface toute la progression du mode affiché, après confirmation.
+a été vu) les repropose, avant les nouveaux. « Tout réinitialiser… », tout en bas de Stats, rend non connus tous les lieux
+du mode affiché ; les marques sont gardées, sauf si on coche leur case.
 
-Les anciennes sauvegardes sont reprises : un lieu dont la dernière réponse était juste est maîtrisé.
+Les anciennes sauvegardes sont reprises : un lieu dont la dernière réponse était juste est connu.
+
+![Marques](docs/screenshots/20_toujours_connu.jpg) ![Réinitialiser](docs/screenshots/21_reinitialiser.jpg)
 
 ## Liste
 
-Onglet « Liste » : tous les lieux de tous les modes, avec un interrupteur maîtrisé / non maîtrisé. Recherche par nom
-(sans se soucier des accents), filtres par type et par maîtrise, tri par dernière vue (par défaut) ou alphabétique.
+Onglet « Liste » : tous les lieux de tous les modes, avec un interrupteur connu / non connu et un menu pour les marques.
+Recherche par nom (sans se soucier des accents), filtres par type et par état, tri par dernière vue (par défaut) ou
+alphabétique. Les écartés n'apparaissent que sous le filtre « Écartés ».
 
 ![Liste](docs/screenshots/18_liste.jpg) ![Recherche](docs/screenshots/19_liste_recherche.jpg) ![Tout vu](docs/screenshots/9_tout_vu.jpg)
 
 ## Statistiques
 
-Onglet « Stats » : lieux maîtrisés et non maîtrisés, activité du jour,
-et l'**objectif** : pourcentage de villes maîtrisées parmi celles jusqu'à Chartres (n° 194) incluse.
+Onglet « Stats » : lieux connus et non connus, activité du jour,
+et l'**objectif** : pourcentage de lieux connus parmi ceux jusqu'à Chartres (n° 194) incluse.
 L'objectif se change à tout moment (« Changer d'objectif ») ; une fois atteint, l'appli propose d'en choisir un autre.
 
 ## Données

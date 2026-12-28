@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.cities.Answer
 import com.cities.AppContent
 import com.cities.Tab
@@ -37,6 +38,8 @@ import com.cities.data.DayCount
 import com.cities.data.SaveData
 import com.cities.data.loadCities
 import com.cities.learn.CityProgress
+import com.cities.learn.Mark
+import com.cities.ui.ResetDialog
 import com.cities.ui.CitiesTheme
 import com.cities.ui.MapMenu
 import com.cities.ui.Palette
@@ -79,7 +82,7 @@ class ScreenshotTest {
     /** Progression fictive : ~150 villes vues, avec un mélange de statuts. */
     private fun fake(list: List<City>, n: Int) = list.take(n).mapIndexed { i, c ->
             c.code to when {
-                i % 7 == 3 -> CityProgress(seen = 1, wrong = 1, lastDay = today, lastAt = 1_000L - i, aside = true)
+                i % 7 == 3 -> CityProgress(seen = 1, wrong = 1, lastDay = today, lastAt = 1_000L - i, missed = true)
                 i % 11 == 5 -> CityProgress(seen = 2, correct = 1, wrong = 1, lastDay = today - 1, lastAt = 1_000L - i)
                 else -> CityProgress(seen = 1, correct = 1, lastDay = today - 2, lastAt = 1_000L - i, mastered = true)
             }
@@ -147,6 +150,39 @@ class ScreenshotTest {
         capture("2_reponse_manquee")
     }
 
+    @Test fun markAfterAnswer() {
+        val c = cities.first { it.name == "Chartres" }
+        val st = mutableStateOf(state("Chartres", Answer(48.475, 1.545, false, c.distanceKm(48.475, 1.545))))
+        rule.setContent {
+            CitiesTheme {
+                AppContent(
+                    st.value, Tab.PLAY, {}, { _, _ -> }, { _, _ -> }, {}, {}, {},
+                    onMark = { code, m -> st.value = st.value.let { it.copy(save = it.save.edited(code) { p -> p.copy(mark = m) }) } },
+                    mapOverride = mapBackground("answer"),
+                )
+            }
+        }
+        rule.onNodeWithText("Toujours connu").performClick()
+        rule.waitForIdle()
+        assertEquals(Mark.ALWAYS, st.value.data.progress[c.code]?.mark)
+        capture("20_toujours_connu")
+        rule.onNodeWithText("✓ Toujours connu").performClick()
+        rule.onNodeWithText("Écarter").performClick()
+        rule.waitForIdle()
+        assertEquals(Mark.EXCLUDED, st.value.data.progress[c.code]?.mark)
+    }
+
+    @Test fun resetDialog() {
+        var asked: Set<Mark>? = null
+        val base = state("Chartres")
+        val save = cities.take(9).foldIndexed(base.save) { i, s, c -> s.edited(c.code) { it.copy(mark = if (i < 6) Mark.ALWAYS else Mark.EXCLUDED) } }
+        rule.setContent { CitiesTheme { ResetDialog(base.copy(save = save), { asked = it }, {}) } }
+        capture("21_reinitialiser", dialog = true)
+        rule.onNodeWithText("écartés", substring = true).performClick()
+        rule.onNodeWithText("Réinitialiser").performClick()
+        assertEquals(setOf(Mark.EXCLUDED), asked)
+    }
+
     @Test fun answerFound() {
         show(state("Chartres", Answer(48.447, 1.488, true, 0.0)), Tab.PLAY, "answer")
         capture("3_reponse_trouvee")
@@ -166,7 +202,7 @@ class ScreenshotTest {
 
     @Test fun roundOver() {
         val base = state("Chartres")
-        val done = cities.withIndex().associate { (i, c) -> c.code to CityProgress(seen = 1, mastered = i >= 12, aside = i < 12) }
+        val done = cities.withIndex().associate { (i, c) -> c.code to CityProgress(seen = 1, mastered = i >= 12, missed = i < 12) }
         show(base.copy(save = base.save.copy(progress = done), current = null), Tab.PLAY, "france")
         rule.onNodeWithText("Remettre en jeu les 12 ratés").assertExists()
         capture("9_tout_vu")
@@ -178,7 +214,8 @@ class ScreenshotTest {
             CitiesTheme {
                 AppContent(
                     st.value, Tab.LIST, {}, { _, _ -> }, { _, _ -> }, {}, {}, {},
-                    onMastered = { code, on -> st.value = st.value.let { it.copy(save = it.save.marked(code, on)) } },
+                    onKnown = { code, on -> st.value = st.value.let { it.copy(save = it.save.edited(code) { p -> p.withKnown(on) }) } },
+                    onMark = { code, m -> st.value = st.value.let { it.copy(save = it.save.edited(code) { p -> p.copy(mark = m) }) } },
                     mapOverride = mapBackground("france"),
                 )
             }
@@ -191,6 +228,12 @@ class ScreenshotTest {
         val before = state("Chartres").save.geo.progress[code]?.mastered == true
         assertEquals(!before, st.value.save.geo.progress.getValue(code).mastered)
         capture("19_liste_recherche")
+        // Écarté depuis le menu : le lieu disparaît de la liste, sauf sous son filtre.
+        rule.onNodeWithContentDescription("Marquer Puy de Dôme").performClick()
+        rule.onNodeWithText(Mark.EXCLUDED.label).performClick()
+        rule.onNodeWithText("Puy de Dôme").assertDoesNotExist()
+        rule.onNodeWithText("Écartés").performScrollTo().performClick()
+        rule.onNodeWithText("Puy de Dôme").assertExists()
     }
 
     @Test fun aggloQuestion() {

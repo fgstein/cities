@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cities.data.Kind
 import com.cities.data.MapView
 import com.cities.data.Mode
+import com.cities.learn.Mark
 import com.cities.ui.CitiesTheme
 import com.cities.ui.ListScreen
 import com.cities.ui.Palette
@@ -87,7 +88,7 @@ private fun App(vm: AppViewModel) {
         state, tab, onTab = { tab = it },
         onSubmit = vm::submit, onGiveUp = vm::giveUp, onNext = vm::next,
         onGoal = vm::setGoal, onReset = vm::resetProgress, onShowMastered = vm::setShowMastered, onMode = vm::setMode,
-        onPutBack = { vm.putBack(); tab = Tab.PLAY }, onMastered = vm::setMastered,
+        onPutBack = { vm.putBack(); tab = Tab.PLAY }, onKnown = vm::setKnown, onMark = vm::setMark,
         onGeoKind = vm::setGeoKind, onMixSource = vm::setMixSource, onMapView = vm::setMapView,
     )
 }
@@ -101,11 +102,12 @@ fun AppContent(
     onGiveUp: (Double, Double) -> Unit,
     onNext: () -> Unit,
     onGoal: (String) -> Unit,
-    onReset: () -> Unit,
+    onReset: (Set<Mark>) -> Unit,
     onShowMastered: (Boolean) -> Unit = {},
     onMode: (Mode) -> Unit = {},
     onPutBack: () -> Unit = {},
-    onMastered: (String, Boolean) -> Unit = { _, _ -> },
+    onKnown: (String, Boolean) -> Unit = { _, _ -> },
+    onMark: (String, Mark?) -> Unit = { _, _ -> },
     onGeoKind: (Kind, Boolean) -> Unit = { _, _ -> },
     onMixSource: (Mode, Boolean) -> Unit = { _, _ -> },
     onMapView: (MapView) -> Unit = {},
@@ -115,10 +117,10 @@ fun AppContent(
     Column(Modifier.fillMaxSize().background(Palette.Background)) {
         // La carte reste composée sous l'onglet Stats : on retrouve la vue telle qu'on l'a laissée.
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            PlayScreen(state, onSubmit, onGiveUp, onNext, onPutBack, onMapView, mapOverride)
+            PlayScreen(state, onSubmit, onGiveUp, onNext, onPutBack, onMapView, onMark, mapOverride)
             if (tab != Tab.PLAY) BackHandler { onTab(Tab.PLAY) }
             // Le tri et les filtres de la liste sont retrouvés en revenant sur l'onglet.
-            if (tab == Tab.LIST) saved.SaveableStateProvider(tab) { ListScreen(state, onMastered) }
+            if (tab == Tab.LIST) saved.SaveableStateProvider(tab) { ListScreen(state, onKnown, onMark) }
             if (tab == Tab.STATS) {
                 StatsScreen(state, onGoal = onGoal, onReset = onReset, onShowMastered = onShowMastered, onMode = onMode,
                     onPutBack = onPutBack, onGeoKind = onGeoKind, onMixSource = onMixSource,

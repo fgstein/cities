@@ -11,6 +11,7 @@ import com.cities.data.ModeData
 import com.cities.data.ProgressStore
 import com.cities.data.SaveData
 import com.cities.data.loadCities
+import com.cities.learn.Mark
 import com.cities.learn.nextCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,15 +45,17 @@ data class UiState(
     val everything: List<City> get() = interleave(Mode.sources.map { datasets[it]?.cities.orEmpty() })
     val loaded: Boolean get() = datasets.isNotEmpty()
     /** Ville objectif (communes et agglomérations). */
-    val goal: City? get() = byCode[data.goalCode]
+    val goal: City? get() = datasets[mode]?.byCode?.get(data.goalCode)
 
-    /** Éléments d'un mode : catégories cochées en géographie physique, sources alternées dans le mélange. */
+    private fun List<City>.shown(m: Mode): List<City> = save.data(m).progress.let { p -> filterNot { p[it.code]?.excluded == true } }
+
+    /** Éléments d'un mode, sans les écartés : catégories cochées en géographie physique, sources alternées dans le mélange. */
     fun list(m: Mode): List<City> = when (m) {
         Mode.GEO -> datasets[m]?.cities.orEmpty().let { all ->
             if (save.geoHidden.isEmpty()) all else all.filter { it.kind !in save.geoHidden }
-        }
+        }.shown(m)
         Mode.MIX -> interleave(mixSources().map(::list))
-        else -> datasets[m]?.cities.orEmpty()
+        else -> datasets[m]?.cities.orEmpty().shown(m)
     }
 
     /** Sources du mélange ; la géographie sépare les deux listes de villes, qui se ressemblent. */
@@ -62,13 +65,13 @@ data class UiState(
     fun goalScope(m: Mode = mode): List<City> = when (m) {
         Mode.MIX -> mixSources().flatMap { goalScope(it) }
         Mode.GEO -> goalLevel.let { level -> list(m).filter { it.level <= level } }
-        else -> datasets[m]?.let { ds -> ds.byCode[save.data(m).goalCode]?.let { ds.cities.take(it.rank) } }.orEmpty()
+        else -> datasets[m]?.let { ds -> ds.byCode[save.data(m).goalCode]?.let { ds.cities.take(it.rank) } }.orEmpty().shown(m)
     }
 
     /** Niveau d'importance visé en géographie physique (1 à 3). */
     val goalLevel: Int get() = save.geo.goalCode.removePrefix("N").toIntOrNull() ?: 1
-    /** Lieux ratés du mode actif, mis de côté jusqu'à la remise en jeu. */
-    val asideCount: Int by lazy { cities.count { data.progress[it.code]?.aside == true } }
+    /** Lieux ratés du mode actif, en attente de la remise en jeu. */
+    val waitingCount: Int by lazy { cities.count { data.progress[it.code]?.waiting == true } }
 }
 
 /** Un élément de chaque liste à tour de rôle. */
@@ -151,8 +154,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         commit(s.ask(s.pickNext(s.data, today, null), today))
     }
 
-    /** Marque un lieu maîtrisé ou non, depuis la liste. */
-    fun setMastered(code: String, on: Boolean) = refilter { it.marked(code, on) }
+    /** Connu ou non, changé à la main depuis la liste. */
+    fun setKnown(code: String, on: Boolean) = refilter { s -> s.edited(code) { it.withKnown(on) } }
+
+    /** Pose ou retire (null) une marque. */
+    fun setMark(code: String, mark: Mark?) = refilter { s -> s.edited(code) { it.copy(mark = mark) } }
 
     private fun commit(s: UiState) {
         _state.value = s
@@ -190,7 +196,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         if (!s.loaded) return
         val filtered = s.copy(save = change(s.save))
-        val keep = s.current?.let { it.code in filtered.byCode && (s.answer != null || filtered.playable(it)) } ?: false
+        val keep = s.current?.let { s.answer != null || (it.code in filtered.byCode && filtered.playable(it)) } ?: false
         val next = if (keep) filtered else resume(filtered, LocalDate.now().toEpochDay())
         _state.value = next
         persist(next.save)
@@ -206,11 +212,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         persist(_state.value.save)
     }
 
-    /** Efface la progression du mode actif seulement (le mélange n'en a pas). */
-    fun resetProgress() {
+    /** Efface la progression du mode actif seulement (le mélange n'en a pas), et les [marks] demandées. */
+    fun resetProgress(marks: Set<Mark>) {
         val s = _state.value
         if (s.mode == Mode.MIX) return
-        val fresh = s.save.with(s.mode, ModeData(goalCode = SaveData.defaultGoal(s.mode)))
+        val fresh = s.save.reset(s.mode, marks)
         val next = resume(s.copy(save = fresh), LocalDate.now().toEpochDay())
         _state.value = next
         persist(next.save)

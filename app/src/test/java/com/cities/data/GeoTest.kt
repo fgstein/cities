@@ -4,7 +4,8 @@ import com.cities.Dataset
 import com.cities.UiState
 import com.cities.learn.CityProgress
 import com.cities.pickNext
-import com.cities.ui.Mastery
+import com.cities.learn.Mark
+import com.cities.ui.Show
 import com.cities.ui.Sort
 import com.cities.ui.placeList
 import org.junit.Assert.assertEquals
@@ -108,13 +109,13 @@ class GeoTest {
         val paris = datasets.getValue(Mode.AGGLOS).cities.first().code
         val town = datasets.getValue(Mode.COMMUNES).cities.first().code
         val save = SaveData(mode = Mode.MIX).recorded(river, false, today).recorded(paris, false, today).recorded(town, false, today)
-        assertEquals(2, UiState(datasets, save).asideCount)
+        assertEquals(2, UiState(datasets, save).waitingCount)
         val back = save.putBack(Mode.MIX)
-        assertEquals(0, UiState(datasets, back).asideCount)
-        assertTrue(back.progress.getValue(town).aside) // les communes ne sont pas dans le mélange
+        assertEquals(0, UiState(datasets, back).waitingCount)
+        assertTrue(back.progress.getValue(town).waiting) // les communes ne sont pas dans le mélange
         val s = UiState(datasets, back)
         assertTrue(s.pickNext(s.data, today, null)!!.code in setOf(river, paris))
-        val marked = back.marked(river, true)
+        val marked = back.edited(river) { it.withKnown(true) }
         assertTrue(marked.geo.progress.getValue(river).mastered)
         assertEquals(back.geo.days, marked.geo.days)
     }
@@ -125,15 +126,49 @@ class GeoTest {
         val river = geo("Seine", Kind.RIVER); val dome = geo("Puy de Dôme", Kind.SUMMIT)
         val save = SaveData().recorded(river.code, true, today, 1_000).recorded(dome.code, false, today, 2_000)
         val p = save.data(Mode.GEO).progress
-        fun list(q: String = "", type: String? = null, m: Mastery = Mastery.ALL, sort: Sort = Sort.LAST_SEEN) = placeList(all, p, q, type, m, sort)
+        fun list(q: String = "", type: String? = null, m: Show = Show.ALL, sort: Sort = Sort.LAST_SEEN) = placeList(all, p, q, type, m, sort)
         assertEquals(listOf(dome, river), list().take(2))
         assertEquals(all.size, list().size)
         assertTrue(dome in list("puy de dome"))
         assertTrue(list(type = Kind.RIVER.label).all { it.kind == Kind.RIVER })
         assertEquals(datasets.getValue(Mode.AGGLOS).cities.size, list(type = Mode.AGGLOS.label).size)
-        assertEquals(listOf(river), list(m = Mastery.YES))
-        assertEquals(all.size - 1, list(m = Mastery.NO).size)
+        assertEquals(listOf(river), list(m = Show.KNOWN))
+        assertEquals(all.size - 1, list(m = Show.UNKNOWN).size)
         val names = list(sort = Sort.NAME).map { com.cities.ui.normalize(it.name) }
         assertEquals(names.sorted(), names)
+    }
+
+    @Test fun excludedPlacesDisappearEverywhere() {
+        val towns = datasets.getValue(Mode.COMMUNES).cities
+        val (paris, chartres) = towns[0] to towns.first { it.code == SaveData.CHARTRES }
+        val before = SaveData().recorded(paris.code, false, today)
+        val s = UiState(datasets, before.edited(paris.code) { it.copy(mark = Mark.EXCLUDED) }.edited(chartres.code) { it.copy(mark = Mark.EXCLUDED) })
+        assertEquals(towns.size - 2, s.cities.size)
+        assertEquals(0, s.waitingCount)
+        assertEquals(192, s.goalScope().size)
+        assertEquals(chartres, s.goal) // l'objectif reste défini
+        assertEquals(towns[1], s.pickNext(s.data, today, null))
+        val p = s.data.progress
+        fun list(show: Show) = placeList(s.everything, p, "", null, show, Sort.LAST_SEEN)
+        assertFalse(listOf(Show.ALL, Show.UNKNOWN, Show.KNOWN).any { paris in list(it) })
+        assertEquals(setOf(paris, chartres), list(Show.EXCLUDED).toSet())
+        // Dans le mélange aussi.
+        val mix = UiState(datasets, s.save.copy(mode = Mode.MIX, mixSources = setOf(Mode.COMMUNES, Mode.GEO)))
+        assertFalse(paris.code in mix.byCode)
+    }
+
+    @Test fun resetKeepsMarksUnlessAsked() {
+        val (a, b, c) = geo.take(3).map { it.code }
+        val save = SaveData(mode = Mode.GEO).recorded(a, true, today).recorded(b, true, today).recorded(c, true, today)
+            .edited(a) { it.copy(mark = Mark.ALWAYS) }.edited(b) { it.copy(mark = Mark.EXCLUDED) }
+        val kept = save.reset(Mode.GEO).geo
+        assertEquals(mapOf(a to Mark.ALWAYS, b to Mark.EXCLUDED), kept.progress.mapValues { it.value.mark })
+        assertFalse(kept.progress.getValue(a).mastered)
+        assertTrue(kept.days.isEmpty())
+        assertEquals(setOf(b), save.reset(Mode.GEO, setOf(Mark.ALWAYS)).geo.progress.keys)
+        assertTrue(save.reset(Mode.GEO, Mark.entries.toSet()).geo.progress.isEmpty())
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        ProgressStore(dir).save(save)
+        assertEquals(save, ProgressStore(dir).load())
     }
 }
