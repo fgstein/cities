@@ -29,6 +29,21 @@ enum class Mode(val label: String, val asset: String?, val unit: String, val fem
     }
 }
 
+/** Fond de carte. [layers] : calques de data/style.json à afficher ; tous les autres sont masqués. */
+enum class MapStyle(val label: String, val layers: Set<String>) {
+    SATELLITE("Satellite", setOf("ortho")),
+    SATELLITE_RELIEF("Satellite et relief", setOf("ortho", "shade-satellite", "shade-satellite-near", "sea-mask")),
+    SATELLITE_CONTOURS("Satellite et courbes de niveau", setOf("ortho", "contours", "contours-fine", "contours-ign")),
+    RELIEF(
+        "Carte du relief",
+        setOf(
+            "tint-large", "tint-france", "shade-relief", "shade-relief-near", "base-sea", "base-lake", "hydro",
+            "base-river", "base-border",
+            "base-city-1", "base-city-2", "base-city-3", "base-city-4",
+        ),
+    ),
+}
+
 /** Progression propre à un mode. */
 @Serializable
 data class ModeData(
@@ -59,6 +74,7 @@ data class SaveData(
     /** Option : marquer les villes maîtrisées sur la carte. */
     val showMastered: Boolean = true,
     val mode: Mode = Mode.COMMUNES,
+    val mapStyle: MapStyle = MapStyle.SATELLITE_RELIEF,
     val agglo: ModeData = ModeData(goalCode = CHARTRES_UU),
     val geo: ModeData = ModeData(goalCode = GEO_LEVEL),
     /** Mélange : seulement la question en cours et la série ; la progression est celle des sources. */

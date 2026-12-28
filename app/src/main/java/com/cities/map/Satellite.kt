@@ -3,15 +3,27 @@ package com.cities.map
 import android.graphics.PointF
 import com.cities.data.City
 import com.cities.data.Kind
+import com.cities.data.MapStyle
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.geometry.LatLngQuad
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.RasterLayer
+import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
@@ -28,37 +40,81 @@ import org.maplibre.android.style.expressions.Expression.linear
 import org.maplibre.android.style.expressions.Expression.stop
 import org.maplibre.android.style.expressions.Expression.zoom
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.ImageSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Geometry
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
+import java.net.URI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Image géoréférencée (teintes d'altitude) : [corners] = lon, lat des coins, dans le sens horaire depuis le nord-ouest. */
+class TintImage(val id: String, val url: String, val corners: List<Pair<Double, Double>>)
+
 /**
- * Style satellite sans aucun libellé : orthophotos IGN (Géoplateforme, sans clé, Licence Ouverte),
- * qui couvrent la France en haute résolution et le reste du monde aux petites échelles.
+ * Fonds de carte sans aucun libellé, décrits dans data/style.json : orthophotos IGN (Géoplateforme, sans clé),
+ * ombrage calculé depuis les altitudes « Terrain Tiles », courbes de niveau, carte du relief.
+ *
+ * Les deux images de teintes sont retirées du style et ajoutées au premier affichage du relief : une image
+ * déclarée mais jamais affichée occupe la mémoire et n'est jamais considérée comme chargée.
  */
-fun satelliteStyleJson(): String = """
-    {
-      "version": 8,
-      "sources": {
-        "ortho": {
-          "type": "raster",
-          "tiles": ["https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg"],
-          "tileSize": 256,
-          "maxzoom": 19,
-          "attribution": "© IGN – Géoplateforme · contours © contributeurs OpenStreetMap"
+class BaseStyle(source: String) {
+    val json: String
+    val tints: List<TintImage>
+
+    init {
+        val root = Json.parseToJsonElement(source).jsonObject
+        val sources = root.getValue("sources").jsonObject
+        val images = sources.filterValues { it.jsonObject["type"]?.jsonPrimitive?.content == "image" }
+        // Ordre des calques : la grande image dessous, la France (plus fine) dessus.
+        val layers = root.getValue("layers").jsonArray
+        tints = layers.mapNotNull { l ->
+            val id = l.jsonObject["source"]?.jsonPrimitive?.content
+            images[id]?.jsonObject?.let { img ->
+                TintImage(id!!, img.getValue("url").jsonPrimitive.content, img.getValue("coordinates").jsonArray.map { c ->
+                    c.jsonArray[0].jsonPrimitive.double to c.jsonArray[1].jsonPrimitive.double
+                })
+            }
         }
-      },
-      "layers": [
-        {"id": "bg", "type": "background", "paint": {"background-color": "#0F1012"}},
-        {"id": "ortho", "type": "raster", "source": "ortho"}
-      ]
+        json = JsonObject(
+            root + ("sources" to JsonObject(sources - images.keys)) +
+                ("layers" to JsonArray(layers.filter { it.jsonObject["source"]?.jsonPrimitive?.content !in images.keys })),
+        ).toString()
     }
-""".trimIndent()
+}
+
+/** Couleurs des tracés selon le fond : claires sur satellite, foncées sur la carte du relief. */
+private class Ink(val answer: String, val casing: String, val mastered: String, val river: String)
+
+private val INK_SATELLITE = Ink(OUTLINE, "#0F1012", MASTERED_DOT, MASTERED_DOT)
+private val INK_RELIEF = Ink("#8C1C2B", "#FFFDF2", "#5B3F78", "#1B4F8A")
+
+/** Affiche le fond choisi sans recharger la carte : la vue et la réponse affichée ne bougent pas. */
+fun Style.showBackground(choice: MapStyle, tints: List<TintImage>) {
+    ensureLayers()
+    if (choice == MapStyle.RELIEF) for (t in tints) {
+        if (getSource(t.id) != null) continue
+        val (nw, ne, se, sw) = t.corners.map { (lon, lat) -> LatLng(lat, lon) }
+        addSource(ImageSource(t.id, LatLngQuad(nw, ne, se, sw), URI(t.url)))
+        addLayerBelow(RasterLayer(t.id, t.id), "shade-relief")
+    }
+    for (id in MapStyle.entries.flatMap { it.layers }.toSet()) {
+        getLayer(id)?.setProperties(visibility(if (id in choice.layers) Property.VISIBLE else Property.NONE))
+    }
+    val ink = if (choice == MapStyle.RELIEF) INK_RELIEF else INK_SATELLITE
+    listOf("city-line", "city-dash", "river-line").forEach { getLayer(it)?.setProperties(lineColor(ink.answer)) }
+    getLayer("river-casing")?.setProperties(lineColor(ink.casing))
+    getLayer("city-fill")?.setProperties(fillColor(ink.answer))
+    getLayer("target")?.setProperties(circleColor(ink.answer))
+    getLayer("mastered-dot")?.setProperties(circleColor(ink.mastered), circleStrokeColor(ink.casing))
+    getLayer("mastered-fill")?.setProperties(fillColor(ink.mastered))
+    getLayer("mastered-casing")?.setProperties(lineColor(ink.casing))
+    listOf("mastered-line", "mastered-area").forEach { getLayer(it)?.setProperties(lineColor(ink.mastered)) }
+    getLayer("mastered-river")?.setProperties(lineColor(ink.river))
+}
 
 /** Emprise de la France métropolitaine (Corse comprise). */
 val FRANCE_BOUNDS: LatLngBounds = LatLngBounds.from(51.15, 9.65, 41.3, -5.2)

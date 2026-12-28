@@ -1,0 +1,723 @@
+{
+ "version": 8,
+ "sources": {
+  "ortho": {
+   "type": "raster",
+   "tiles": [
+    "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg"
+   ],
+   "tileSize": 256,
+   "maxzoom": 19,
+   "attribution": "© IGN – Géoplateforme · contours © contributeurs OpenStreetMap"
+  },
+  "dem": {
+   "type": "raster-dem",
+   "tiles": [
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+   ],
+   "tileSize": 256,
+   "maxzoom": 13,
+   "encoding": "terrarium",
+   "attribution": "Relief : Terrain Tiles (Mapzen, IGN, EU-DEM, SRTM)"
+  },
+  "tint-large": {
+   "type": "image",
+   "url": "asset://relief_large.webp",
+   "coordinates": [
+    [
+     -33.75,
+     70.612614
+    ],
+    [
+     45.0,
+     70.612614
+    ],
+    [
+     45.0,
+     11.178402
+    ],
+    [
+     -33.75,
+     11.178402
+    ]
+   ]
+  },
+  "tint-france": {
+   "type": "image",
+   "url": "asset://relief_france.webp",
+   "coordinates": [
+    [
+     -5.625,
+     51.618017
+    ],
+    [
+     9.84375,
+     51.618017
+    ],
+    [
+     9.84375,
+     40.979898
+    ],
+    [
+     -5.625,
+     40.979898
+    ]
+   ]
+  },
+  "base": {
+   "type": "geojson",
+   "data": "asset://base_map.geojson"
+  },
+  "contours": {
+   "type": "geojson",
+   "data": "asset://contours.geojson"
+  },
+  "contours-ign": {
+   "type": "raster",
+   "tiles": [
+    "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ELEVATION.CONTOUR.LINE&STYLE=normal&TILEMATRIXSET=PM_6_18&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png"
+   ],
+   "tileSize": 256,
+   "minzoom": 6,
+   "maxzoom": 18
+  },
+  "hydro": {
+   "type": "raster",
+   "tiles": [
+    "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=HYDROGRAPHY.HYDROGRAPHY&STYLE=normal&TILEMATRIXSET=PM_6_18&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png"
+   ],
+   "tileSize": 256,
+   "minzoom": 6,
+   "maxzoom": 18
+  }
+ },
+ "layers": [
+  {
+   "id": "bg",
+   "type": "background",
+   "paint": {
+    "background-color": "#0F1012"
+   }
+  },
+  {
+   "id": "ortho",
+   "type": "raster",
+   "source": "ortho",
+   "layout": {
+    "visibility": "visible"
+   }
+  },
+  {
+   "id": "tint-large",
+   "type": "raster",
+   "source": "tint-large",
+   "layout": {
+    "visibility": "none"
+   }
+  },
+  {
+   "id": "tint-france",
+   "type": "raster",
+   "source": "tint-france",
+   "layout": {
+    "visibility": "none"
+   }
+  },
+  {
+   "id": "shade-relief",
+   "type": "hillshade",
+   "source": "dem",
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "hillshade-exaggeration": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     0.75,
+     8,
+     0.65,
+     11,
+     1,
+     17,
+     1
+    ],
+    "hillshade-shadow-color": "#4A3B30",
+    "hillshade-highlight-color": "#FFFDF2",
+    "hillshade-accent-color": "#6B5646"
+   }
+  },
+  {
+   "id": "shade-relief-near",
+   "type": "hillshade",
+   "source": "dem",
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "hillshade-exaggeration": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     9,
+     0.1,
+     11.5,
+     0.9,
+     17,
+     1
+    ],
+    "hillshade-shadow-color": "#4A3B30",
+    "hillshade-highlight-color": "#FFFDF2",
+    "hillshade-accent-color": "#6B5646"
+   },
+   "minzoom": 9
+  },
+  {
+   "id": "shade-satellite",
+   "type": "hillshade",
+   "source": "dem",
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "hillshade-exaggeration": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     1,
+     8,
+     0.85,
+     10,
+     1,
+     14,
+     1,
+     17,
+     0.6
+    ],
+    "hillshade-shadow-color": "rgba(0,0,0,0.9)",
+    "hillshade-highlight-color": "rgba(255,246,220,0.28)",
+    "hillshade-accent-color": "rgba(0,0,0,0.5)"
+   }
+  },
+  {
+   "id": "shade-satellite-near",
+   "type": "hillshade",
+   "source": "dem",
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "hillshade-exaggeration": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     9,
+     0.1,
+     11,
+     1,
+     14,
+     1,
+     17,
+     0.6
+    ],
+    "hillshade-shadow-color": "rgba(0,0,0,0.9)",
+    "hillshade-highlight-color": "rgba(255,246,220,0.35)",
+    "hillshade-accent-color": "rgba(0,0,0,0.5)"
+   },
+   "minzoom": 9
+  },
+  {
+   "id": "sea-mask",
+   "type": "fill",
+   "source": "base",
+   "maxzoom": 11,
+   "filter": [
+    "==",
+    [
+     "get",
+     "k"
+    ],
+    "sea"
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "fill-color": "#0A3A5A",
+    "fill-antialias": false,
+    "fill-opacity": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     8,
+     1,
+     11,
+     0
+    ]
+   }
+  },
+  {
+   "id": "contours",
+   "type": "line",
+   "source": "contours",
+   "maxzoom": 9,
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "line-color": "#FFF6DC",
+    "line-opacity": 0.6,
+    "line-width": [
+     "match",
+     [
+      "get",
+      "alt"
+     ],
+     [
+      1000,
+      2000,
+      3000
+     ],
+     1.3,
+     0.7
+    ]
+   },
+   "filter": [
+    "match",
+    [
+     "get",
+     "alt"
+    ],
+    [
+     500,
+     1000,
+     2000
+    ],
+    true,
+    false
+   ]
+  },
+  {
+   "id": "contours-fine",
+   "type": "line",
+   "source": "contours",
+   "maxzoom": 9,
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "line-color": "#FFF6DC",
+    "line-opacity": 0.6,
+    "line-width": [
+     "match",
+     [
+      "get",
+      "alt"
+     ],
+     [
+      1000,
+      2000,
+      3000
+     ],
+     1.3,
+     0.7
+    ]
+   },
+   "filter": [
+    "match",
+    [
+     "get",
+     "alt"
+    ],
+    [
+     200,
+     1500,
+     3000
+    ],
+    true,
+    false
+   ],
+   "minzoom": 6
+  },
+  {
+   "id": "contours-ign",
+   "type": "raster",
+   "source": "contours-ign",
+   "minzoom": 9,
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "raster-brightness-min": 1,
+    "raster-opacity": 0.55
+   }
+  },
+  {
+   "id": "base-sea",
+   "type": "fill",
+   "source": "base",
+   "filter": [
+    "==",
+    [
+     "get",
+     "k"
+    ],
+    "sea"
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "fill-color": "#A9C4D4"
+   }
+  },
+  {
+   "id": "base-lake",
+   "type": "fill",
+   "source": "base",
+   "filter": [
+    "==",
+    [
+     "get",
+     "k"
+    ],
+    "lake"
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "fill-color": "#8FB3C8"
+   }
+  },
+  {
+   "id": "hydro",
+   "type": "raster",
+   "source": "hydro",
+   "minzoom": 9.5,
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "raster-opacity": 0.85
+   }
+  },
+  {
+   "id": "base-river",
+   "type": "line",
+   "source": "base",
+   "filter": [
+    "==",
+    [
+     "get",
+     "k"
+    ],
+    "river"
+   ],
+   "layout": {
+    "visibility": "none",
+    "line-cap": "round",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#3F7595",
+    "line-width": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     4,
+     [
+      "match",
+      [
+       "get",
+       "level"
+      ],
+      1,
+      1.1,
+      2,
+      0.6,
+      0.3
+     ],
+     8,
+     [
+      "match",
+      [
+       "get",
+       "level"
+      ],
+      1,
+      2.2,
+      2,
+      1.5,
+      1.0
+     ],
+     13,
+     [
+      "match",
+      [
+       "get",
+       "level"
+      ],
+      1,
+      4,
+      2,
+      3,
+      2.2
+     ]
+    ]
+   }
+  },
+  {
+   "id": "base-border",
+   "type": "line",
+   "source": "base",
+   "filter": [
+    "==",
+    [
+     "get",
+     "k"
+    ],
+    "border"
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "line-color": "#4A4038",
+    "line-opacity": 0.75,
+    "line-width": 1.1,
+    "line-dasharray": [
+     4,
+     2.5
+    ]
+   }
+  },
+  {
+   "id": "base-city-4",
+   "type": "circle",
+   "source": "base",
+   "minzoom": 8.5,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "k"
+     ],
+     "city"
+    ],
+    [
+     "<",
+     [
+      "get",
+      "pop"
+     ],
+     20000
+    ]
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "circle-color": "#3B3530",
+    "circle-radius": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     5,
+     1.0,
+     10,
+     3.0
+    ],
+    "circle-stroke-color": "#F7F3E8",
+    "circle-stroke-width": 0.8
+   }
+  },
+  {
+   "id": "base-city-3",
+   "type": "circle",
+   "source": "base",
+   "minzoom": 7,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "k"
+     ],
+     "city"
+    ],
+    [
+     ">=",
+     [
+      "get",
+      "pop"
+     ],
+     20000
+    ],
+    [
+     "<",
+     [
+      "get",
+      "pop"
+     ],
+     40000
+    ]
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "circle-color": "#3B3530",
+    "circle-radius": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     5,
+     1.3,
+     10,
+     3.3
+    ],
+    "circle-stroke-color": "#F7F3E8",
+    "circle-stroke-width": 0.8
+   }
+  },
+  {
+   "id": "base-city-2",
+   "type": "circle",
+   "source": "base",
+   "minzoom": 5.7,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "k"
+     ],
+     "city"
+    ],
+    [
+     ">=",
+     [
+      "get",
+      "pop"
+     ],
+     40000
+    ],
+    [
+     "<",
+     [
+      "get",
+      "pop"
+     ],
+     100000
+    ]
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "circle-color": "#3B3530",
+    "circle-radius": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     5,
+     1.6,
+     10,
+     3.6
+    ],
+    "circle-stroke-color": "#F7F3E8",
+    "circle-stroke-width": 0.8
+   }
+  },
+  {
+   "id": "base-city-1",
+   "type": "circle",
+   "source": "base",
+   "minzoom": 0,
+   "filter": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "k"
+     ],
+     "city"
+    ],
+    [
+     ">=",
+     [
+      "get",
+      "pop"
+     ],
+     100000
+    ]
+   ],
+   "layout": {
+    "visibility": "none"
+   },
+   "paint": {
+    "circle-color": "#3B3530",
+    "circle-radius": [
+     "interpolate",
+     [
+      "linear"
+     ],
+     [
+      "zoom"
+     ],
+     5,
+     2.1,
+     10,
+     4.1
+    ],
+    "circle-stroke-color": "#F7F3E8",
+    "circle-stroke-width": 0.8
+   }
+  }
+ ]
+}

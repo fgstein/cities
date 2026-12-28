@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.cities.Answer
@@ -23,6 +24,7 @@ import com.cities.Tab
 import com.cities.Dataset
 import com.cities.UiState
 import com.cities.data.City
+import com.cities.data.MapStyle
 import com.cities.data.Mode
 import com.cities.data.ModeData
 import com.cities.data.DayCount
@@ -30,6 +32,7 @@ import com.cities.data.SaveData
 import com.cities.data.loadCities
 import com.cities.learn.CityProgress
 import com.cities.ui.CitiesTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -201,5 +204,21 @@ class ScreenshotTest {
     @Test fun mixQuestion() {
         show(state("Morvan", mode = Mode.MIX), Tab.PLAY, "france_mix")
         capture("15_melange_question")
+    }
+
+    @Test fun reliefQuestion() {
+        var picked: MapStyle? = null
+        val base = state("Yonne", mode = Mode.GEO)
+        val st = base.copy(save = base.save.copy(mapStyle = MapStyle.RELIEF))
+        rule.setContent {
+            CitiesTheme {
+                AppContent(st, Tab.PLAY, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, onMapStyle = { picked = it }, mapOverride = mapBackground("relief_france"))
+            }
+        }
+        capture("16_carte_relief")
+        rule.onNodeWithContentDescription("Fond de carte").performClick()
+        rule.onNodeWithText(MapStyle.SATELLITE_CONTOURS.label).performClick()
+        rule.waitForIdle()
+        assertEquals(MapStyle.SATELLITE_CONTOURS, picked)
     }
 }

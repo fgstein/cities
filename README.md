@@ -21,6 +21,22 @@ Application Android pour apprendre où se trouvent les villes de France.
 Les villes sont proposées par ordre de population municipale (INSEE), de Paris jusqu'aux communes de
 10 000 habitants (≈ 990 villes de métropole, Corse comprise).
 
+## Fonds de carte
+
+Bouton « calques » en bas à droite de la carte ; le choix est mémorisé. Aucun fond n'affiche de nom de lieu.
+
+| Fond | Contenu |
+|---|---|
+| Satellite | orthophotos IGN seules |
+| Satellite et relief (par défaut) | ombrage calculé depuis un modèle d'altitude, renforcé de près pour les petites vallées |
+| Satellite et courbes de niveau | courbes simplifiées de loin (200 à 3000 m), courbes IGN à partir du zoom 9 |
+| Carte du relief | teintes d'altitude et ombrage, mer, lacs, cours d'eau, frontières, villes en points |
+
+![Vallée de Chevreuse](docs/screenshots/fonds_chevreuse.jpg)
+![Alpes](docs/screenshots/fonds_alpes.jpg)
+
+Les calques sont décrits dans [`data/style.json`](data/style.json).
+
 ## Mode agglomérations
 
 Onglet Stats, sélecteur de mode. En mode agglomérations, chaque question porte sur une
@@ -113,6 +129,14 @@ for f in communes arrondissements departements; do curl -LO https://raw.githubus
 curl -o pra.json "https://wxs.ofb.fr/geoserver/referentiel/ows?version=2.0.0&service=WFS&request=GetFeature&typename=referentiel:ref_met_petite_region_agricole_masa_pol_3857&outputFormat=application/json&srsName=EPSG:4326"
 for i in 1 2 3; do curl -o riv$i.json "https://services.sandre.eaufrance.fr/geo/sandre?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&SRSNAME=EPSG:4326&TYPENAMES=sa:CoursEau_classe${i}_Carthage&OUTPUTFORMAT=geojson"; done
 cd .. && pip install shapely && python3 tools/build_geo.py geo data/geo.json
+```
+
+Le fond « carte du relief » et les courbes simplifiées (`data/relief_*.webp`, `base_map.geojson`, `contours.geojson`) sont
+générés par [`tools/build_relief.py`](tools/build_relief.py) : altitudes « Terrain Tiles » (AWS Open Data), Natural Earth,
+france-geojson. L'ombrage, les courbes et l'hydrographie de près sont chargés en ligne (Terrain Tiles, IGN), sans clé.
+
+```bash
+pip install shapely pillow numpy scipy contourpy && python3 tools/build_relief.py geo
 ```
 
 ## Compiler

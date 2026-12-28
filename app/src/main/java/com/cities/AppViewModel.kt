@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cities.data.City
 import com.cities.data.Kind
+import com.cities.data.MapStyle
 import com.cities.data.Mode
 import com.cities.data.ModeData
 import com.cities.data.ProgressStore
@@ -225,6 +226,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val next = if (s.current?.code in filtered.byCode) filtered else resume(filtered, LocalDate.now().toEpochDay())
         _state.value = next
         persist(next.save)
+    }
+
+    fun setMapStyle(style: MapStyle) {
+        _state.update { it.copy(save = it.save.copy(mapStyle = style)) }
+        persist(_state.value.save)
     }
 
     fun setShowMastered(show: Boolean) {

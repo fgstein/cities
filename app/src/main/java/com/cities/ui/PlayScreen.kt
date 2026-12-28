@@ -26,7 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.QuestionMark
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,9 +64,11 @@ import com.cities.map.PAN_BOUNDS
 import com.cities.map.centerLatLng
 import com.cities.map.frameAnswer
 import com.cities.map.frameFrance
-import com.cities.map.satelliteStyleJson
+import com.cities.map.BaseStyle
+import com.cities.map.showBackground
 import com.cities.map.showAnswer
 import com.cities.map.showMastered
+import com.cities.data.MapStyle
 import com.cities.data.Mode
 import com.cities.learn.Scheduler
 import com.cities.learn.Status
@@ -76,11 +82,14 @@ fun PlayScreen(
     onGiveUp: (Double, Double) -> Unit,
     onNext: () -> Unit,
     onStopReview: () -> Unit = {},
+    onMapStyle: (MapStyle) -> Unit = {},
     /** Pour les tests : remplace la carte MapLibre (code natif, absent hors appareil). */
     mapOverride: (@Composable () -> Unit)? = null,
 ) {
     var handle by remember { mutableStateOf<MapHandle?>(null) }
     val density = LocalDensity.current
+    val context = LocalContext.current
+    val base = remember { BaseStyle(context.assets.open("style.json").bufferedReader().use { it.readText() }) }
     fun px(dp: Dp) = with(density) { dp.roundToPx() }
     // Marges (gauche, haut, droite, bas) pour cadrer sans passer sous le bandeau ni les boutons.
     val framePadding = intArrayOf(px(8.dp), px(110.dp), px(8.dp), px(110.dp))
@@ -91,7 +100,7 @@ fun PlayScreen(
 
     Box(Modifier.fillMaxSize()) {
         if (mapOverride != null) mapOverride() else MapLibreView(
-            style = remember { Style.Builder().fromJson(satelliteStyleJson()) },
+            style = remember { Style.Builder().fromJson(base.json) },
             modifier = Modifier.fillMaxSize(),
         ) { h ->
             h.map.uiSettings.apply {
@@ -114,6 +123,10 @@ fun PlayScreen(
             h.map.setLatLngBoundsForCameraTarget(PAN_BOUNDS)
             h.map.frameFrance(framePadding, animate = false)
             handle = h
+        }
+
+        LaunchedEffect(handle, state.save.mapStyle, state.loaded) {
+            if (state.loaded) handle?.style?.showBackground(state.save.mapStyle, base.tints)
         }
 
         // Nouvelle ville : retour sur la France entière. Réponse : contour de la commune.
@@ -145,6 +158,8 @@ fun PlayScreen(
 
         Banner(state, Modifier.align(Alignment.TopCenter), onStopReview)
 
+        StylePicker(state.save.mapStyle, onMapStyle, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp))
+
         fun target(): LatLng? = handle?.centerLatLng()
 
         Column(
@@ -165,6 +180,23 @@ fun PlayScreen(
                 }
             } else if (answer != null) {
                 RoundButton(Icons.AutoMirrored.Rounded.ArrowForward, "Suivant", 50.dp, accent = true, onClick = onNext)
+            }
+        }
+    }
+}
+
+/** Choix du fond de carte. */
+@Composable
+private fun StylePicker(current: MapStyle, onPick: (MapStyle) -> Unit, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        RoundButton(Icons.Rounded.Layers, "Fond de carte", 40.dp) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Palette.Surface) {
+            MapStyle.entries.forEach { s ->
+                DropdownMenuItem(
+                    text = { Text(s.label, color = if (s == current) Palette.Accent else Palette.Text, fontSize = 14.sp) },
+                    onClick = { open = false; onPick(s) },
+                )
             }
         }
     }
